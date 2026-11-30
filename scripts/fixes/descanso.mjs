@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../constants.mjs";
-import { wrap } from "../util.mjs";
+import { aoPedido, naFila, pedirAoMestre, wrap } from "../util.mjs";
 
 /**
  * Regra (JdA p. 106): uma noite de descanso recupera PV e PM pelo nível: ruim, metade; normal, o nível;
@@ -44,7 +44,7 @@ async function descansar(actor, modificador = 1, modPV = 0, modPM = 0, curaCP = 
 		pm = Math.max(pm, nivel);
 		notas.push("Rato das Ruas: no mínimo o nível");
 	}
-	await actor.update({ "system.attributes.pv.temp": 0, "system.attributes.pm.temp": 0, [`flags.${MODULE_ID}.-=refeicao`]: null });
+	await actor.update({ "system.attributes.pv.temp": 0, "system.attributes.pm.temp": 0, [`flags.${MODULE_ID}.refeicao`]: null });
 	await actor.modifyTokenAttribute("attributes.pv", pv, true, true);
 	await actor.modifyTokenAttribute("attributes.pm", pm, true, true);
 	const descricao = `${actor.name} recuperou ${pv} PV e ${pm} PM${notas.length ? ` (${notas.join("; ")})` : ""}.`;
@@ -86,18 +86,48 @@ async function opcoesDoDescanso(actor, modificador, categoriaPV, nivel) {
 	});
 }
 
-async function usarBotaoDoDescanso(message, botao) {
-	const actor = await fromUuid(botao.dataset.ator);
-	if (!actor?.isOwner) return ui.notifications.warn("Só o dono do personagem usa esse botão.");
-	const usados = message.getFlag(MODULE_ID, "usados") ?? [];
+/** Sono Reparador: PV ou PM, não os dois. */
+const jaUsado = (usados, acao) => usados.includes(acao) || (["pv", "pm"].includes(acao) && usados.some((u) => ["pv", "pm"].includes(u)));
+
+/**
+ * Benefício do descanso, uma vez por cartão. A marca de "usado" é gravada antes do bônus: se ela não puder ser
+ * gravada, nada é dado. Antes o bônus vinha primeiro, e o jogador que clicava no cartão do descanso do grupo (feito
+ * pelo mestre, que é o autor) não conseguia marcar o botão: cada clique dava PV de novo.
+ * @param {User} usuario  quem clicou (o mestre executa o pedido de um jogador)
+ */
+async function usarBeneficio(message, acao, usuario = game.user) {
+	// Em fila por cartão: um segundo clique (ou o outro benefício do mesmo cartão) espera o primeiro e já vê o que ele
+	// gravou. Os valores vêm do botão no próprio cartão, não do pedido.
+	return naFila(`descanso:${message.id}`, async () => {
+		const dados = dadosDoBotao(message, acao);
+		if (!dados) return;
+		const actor = await fromUuid(dados.ator);
+		if (!actor?.testUserPermission(usuario, "OWNER")) return ui.notifications.warn("Só o dono do personagem usa esse botão.");
+		const usados = message.getFlag(MODULE_ID, "usados") ?? [];
+		if (jaUsado(usados, dados.acao)) return ui.notifications.info("Esse benefício já foi usado.");
+		await message.setFlag(MODULE_ID, "usados", [...usados, dados.acao]);
+		const valor = Number(dados.valor) || 0;
+		if (dados.acao === "pmTemp") await actor.update({ "system.attributes.pm.temp": (Number(actor.system.attributes.pm.temp) || 0) + valor });
+		else await actor.modifyTokenAttribute(`attributes.${dados.acao}`, valor, true, true);
+		ui.notifications.info(`${actor.name}: ${dados.rotulo}`);
+	});
+}
+
+/** Ação, valor e personagem do botão, lidos do cartão. */
+function dadosDoBotao(message, acao) {
+	const raiz = document.createElement("div");
+	raiz.innerHTML = message.content ?? "";
+	const botao = [...raiz.querySelectorAll("[data-t20c-descanso]")].find((b) => b.dataset.t20cDescanso === acao);
+	return botao ? { acao, valor: botao.dataset.valor, ator: botao.dataset.ator, rotulo: botao.textContent.trim() } : null;
+}
+
+function clicarBeneficio(message, botao) {
 	const acao = botao.dataset.t20cDescanso;
-	// Sono Reparador: PV ou PM, não os dois.
-	if (usados.includes(acao) || (["pv", "pm"].includes(acao) && usados.some((u) => ["pv", "pm"].includes(u)))) return ui.notifications.info("Esse benefício já foi usado.");
-	const valor = Number(botao.dataset.valor) || 0;
-	if (acao === "pmTemp") await actor.update({ "system.attributes.pm.temp": (Number(actor.system.attributes.pm.temp) || 0) + valor });
-	else await actor.modifyTokenAttribute(`attributes.${acao}`, valor, true, true);
-	await message.setFlag(MODULE_ID, "usados", [...usados, acao]);
-	ui.notifications.info(`${actor.name}: ${botao.textContent.trim()}`);
+	if (jaUsado(message.getFlag(MODULE_ID, "usados") ?? [], acao)) return ui.notifications.info("Esse benefício já foi usado.");
+	// Cartão de outro usuário (o descanso do grupo é feito pelo mestre): o mestre conectado grava e aplica.
+	if (message.isOwner) return usarBeneficio(message, acao);
+	if (!pedirAoMestre("beneficioDoDescanso", { mensagem: message.id, acao })) return ui.notifications.warn("Este cartão é do mestre: o benefício precisa de um mestre conectado.");
+	botao.disabled = true;
 }
 
 export default {
@@ -109,9 +139,15 @@ export default {
 			return descansar(this, ...args);
 		});
 		Hooks.on("renderChatMessageHTML", (message, html) => {
+			const usados = message.getFlag(MODULE_ID, "usados") ?? [];
 			for (const botao of html.querySelectorAll?.("[data-t20c-descanso]") ?? []) {
-				botao.addEventListener("click", () => usarBotaoDoDescanso(message, botao).catch((error) => console.error("tormenta20-correcoes | Falha no botão do descanso.", error)));
+				if (jaUsado(usados, botao.dataset.t20cDescanso)) botao.disabled = true;
+				botao.addEventListener("click", () => Promise.resolve(clicarBeneficio(message, botao)).catch((error) => console.error("tormenta20-correcoes | Falha no botão do descanso.", error)));
 			}
+		});
+		aoPedido("beneficioDoDescanso", async (dados, usuario) => {
+			const message = game.messages.get(dados.mensagem);
+			if (message?.getFlag(MODULE_ID, "descanso")) await usarBeneficio(message, String(dados.acao), usuario);
 		});
 	}
 };

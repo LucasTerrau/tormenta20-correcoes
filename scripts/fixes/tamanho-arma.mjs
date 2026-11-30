@@ -1,3 +1,4 @@
+import { MODULE_ID } from "../constants.mjs";
 import { wrap } from "../util.mjs";
 
 /**
@@ -45,22 +46,37 @@ export default {
 		Hooks.on("preUpdateItem", (item, changes) => {
 			if (item.type !== "arma" || !foundry.utils.hasProperty(changes, "system.size")) return;
 			const antes = PASSOS[item.system.size ?? "normal"] ?? 0;
-			const depois = PASSOS[foundry.utils.getProperty(changes, "system.size")] ?? 0;
-			const diferenca = depois - antes;
+			const tamanho = foundry.utils.getProperty(changes, "system.size");
+			const depois = PASSOS[tamanho] ?? 0;
 			// Quem mudou o tamanho e o dano na mesma edição já fez a conta.
-			if (!diferenca || foundry.utils.hasProperty(changes, "system.rolls")) return;
+			if (antes === depois || foundry.utils.hasProperty(changes, "system.rolls")) return;
+			// A conta parte sempre do dado da arma normal, guardado quando ela saiu do tamanho normal. Ir e voltar
+			// pela tabela não é simétrico (2d6 sobe para 3d6, que desce para 1d12), e o dado novo ficava gravado.
+			const guardado = item.getFlag(MODULE_ID, "armaNormal");
 			const rolls = foundry.utils.deepClone(item._source.system.rolls ?? []);
+			// Sem nada guardado (arma normal, ou mudada antes desta correção): o normal é o atual, descontado o tamanho.
+			const original = guardado ?? {
+				danos: rolls.map((r) => (r.type === "dano" && r.parts?.[0]?.[0] != null ? darPassos(r.parts[0][0], -antes) : null)),
+				espacos: Number(item._source.system.espacos) - antes
+			};
 			const avisos = [];
-			for (const rolagem of rolls) {
-				if (rolagem.type !== "dano" || !rolagem.parts?.[0]) continue;
+			const aplicados = [];
+			rolls.forEach((rolagem, i) => {
+				const base = original.danos?.[i];
+				if (rolagem.type !== "dano" || !rolagem.parts?.[0] || base == null) return;
 				const anterior = rolagem.parts[0][0];
-				rolagem.parts[0][0] = darPassos(anterior, diferenca);
+				// Dado mexido à mão depois da última mudança de tamanho (ou rolagem trocada de lugar): fica como está.
+				if (guardado?.aplicados && guardado.aplicados[i] !== undefined && guardado.aplicados[i] !== anterior) return;
+				rolagem.parts[0][0] = depois ? darPassos(base, depois) : base;
+				aplicados[i] = rolagem.parts[0][0];
 				if (rolagem.parts[0][0] !== anterior) avisos.push(`${anterior} → ${rolagem.parts[0][0]}`);
-			}
+			});
 			foundry.utils.setProperty(changes, "system.rolls", rolls);
-			const espacos = Number(item._source.system.espacos);
-			if (Number.isFinite(espacos) && espacos > 0) foundry.utils.setProperty(changes, "system.espacos", Math.max(0.5, espacos + diferenca));
-			if (avisos.length) ui.notifications.info(`${item.name}: dano ${avisos.join(", ")} (arma ${foundry.utils.getProperty(changes, "system.size")}, JdA p. 106).`);
+			const espacos = Number(original.espacos);
+			if (Number.isFinite(espacos) && espacos > 0) foundry.utils.setProperty(changes, "system.espacos", Math.max(0.5, espacos + depois));
+			if (depois) foundry.utils.setProperty(changes, `flags.${MODULE_ID}.armaNormal`, { danos: original.danos, espacos: original.espacos, aplicados });
+			else if (guardado) foundry.utils.setProperty(changes, `flags.${MODULE_ID}.armaNormal`, null);
+			if (avisos.length) ui.notifications.info(`${item.name}: dano ${avisos.join(", ")} (arma ${tamanho}, JdA p. 106).`);
 		});
 		wrap("CONFIG.Item.documentClass.prototype.getAttackToHit", function (wrapped, ...args) {
 			const resultado = wrapped(...args);

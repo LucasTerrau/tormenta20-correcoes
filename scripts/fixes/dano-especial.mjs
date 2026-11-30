@@ -80,7 +80,7 @@ function naoLetal(item) {
 export default {
 	id: "danoEspecial",
 	name: "Dano à metade, imunidade a crítico e dano não letal",
-	hint: "Dano de certos tipos reduzido à metade antes da RD (Ogro, enxames, Dragão-Rei); alvo imune a críticos recebe acerto normal (Fraqueza Zumbi: aviso de dano dobrado); opções de dano não letal e letal no ataque (–5), com o dano não letal levando a 0 PV e inconsciente sem sangrar (JdA p. 229, 236).",
+	hint: "Dano de certos tipos reduzido à metade antes da RD (Ogro, enxames, Dragão-Rei); alvo imune a críticos recebe acerto normal (Fraqueza Zumbi: aviso de dano dobrado); opções de dano não letal e letal no ataque (–5), com o dano não letal levando a 0 PV e inconsciente sem sangrar (JdA p. 229, 236). O dano não letal precisa da correção \"0 PV e morte\" ligada; sem ela, ele é aplicado como dano comum.",
 	init() {
 		// Metade antes da RD: o dano à metade menos a RD é o mesmo que a RD aumentada na outra metade.
 		wrap("CONFIG.Actor.documentClass.prototype.applyDamageV2", async function (wrapped, roll, multiplier = 1, type = "dano", ...args) {

@@ -68,10 +68,29 @@ async function escolher(item) {
 	await item.setFlag(MODULE_ID, "escolha", escolha);
 }
 
-/** Quem decide pelo personagem: o jogador dono; sem jogador, o mestre. */
+const jogadoresDonos = (actor) => game.users.filter((u) => !u.isGM && actor.testUserPermission(u, "OWNER"));
+/** Um só entre vários: todos os clientes chegam à mesma resposta (o de menor id). */
+const primeiro = (usuarios) => [...usuarios].sort((a, b) => a.id.localeCompare(b.id))[0] ?? null;
+
+/**
+ * Quem decide uma escolha pelo personagem: o jogador dono conectado (um só, se houver vários; antes cada dono
+ * conectado decidia e a escolha saía em dobro); sem jogador dono, o mestre ativo. Com o dono desconectado ninguém
+ * decide agora: a pergunta espera ele entrar.
+ */
 export function decideAqui(actor) {
-	const jogadores = game.users.filter((u) => !u.isGM && actor.testUserPermission(u, "OWNER"));
-	return jogadores.length ? jogadores.some((u) => u.isSelf) : game.user.isActiveGM;
+	const jogadores = jogadoresDonos(actor);
+	if (!jogadores.length) return game.user.isActiveGM;
+	return primeiro(jogadores.filter((u) => u.active))?.isSelf ?? false;
+}
+
+/**
+ * Quem faz algo automático pelo personagem (cartão de nível, zerar contadores, pôr magias concedidas): um jogador dono
+ * conectado; sem nenhum conectado, o mestre ativo. Antes, com o jogador fora, ninguém fazia: o cartão de subir de nível
+ * não saía e a RD da Resiliência Marcial passava para o combate seguinte.
+ */
+export function executaAqui(actor) {
+	const conectados = jogadoresDonos(actor).filter((u) => u.active);
+	return conectados.length ? primeiro(conectados).isSelf : game.user.isActiveGM;
 }
 
 /* -------------------------------------------- armadura exigida */

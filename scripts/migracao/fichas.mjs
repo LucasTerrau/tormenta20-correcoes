@@ -28,7 +28,10 @@ function corrigirReducoes(system, stats) {
 	return mudou;
 }
 
-function corrigirTamanhoNaFurtividade(system, stats) {
+function corrigirTamanhoNaFurtividade(system, stats, actor) {
+	// Só fichas de NPC completas: com a atualização parcial (o que o usuário mudou), a correção entrava no que ia ser
+	// gravado e o mestre não conseguia tirar o tamanho da Furtividade de ninguém.
+	if (actor?.type !== "npc") return false;
 	const furt = system?.pericias?.furt;
 	if (!furt || furt.size !== false) return false;
 	furt.size = true;
@@ -106,6 +109,6 @@ export function corrigirFicha(actor, stats) {
 	if (!system) return false;
 	let mudou = corrigirNpcDoLivro(actor, stats);
 	if (corrigirReducoes(system, stats)) mudou = true;
-	if (corrigirTamanhoNaFurtividade(system, stats)) mudou = true;
+	if (corrigirTamanhoNaFurtividade(system, stats, actor)) mudou = true;
 	return mudou;
 }

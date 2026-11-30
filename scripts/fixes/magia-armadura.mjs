@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../constants.mjs";
 import { atributoDeConjuracao, conjurador, equipado } from "../magia/regras.mjs";
-import { warn, wrap } from "../util.mjs";
+import { modoDoChat, warn, wrap } from "../util.mjs";
 
 /**
  * Regras de magia que o sistema deixava só no texto:
@@ -53,7 +53,11 @@ async function testeDeArmadura(item, custo) {
 
 /** CD de quem lançou a magia que gerou o efeito. */
 function cdDaOrigem(effect) {
-	const origem = effect.origin ? foundry.utils.fromUuidSync(effect.origin, { strict: false }) : null;
+	return cdDoItem(effect.origin ? foundry.utils.fromUuidSync(effect.origin, { strict: false }) : null);
+}
+
+/** CD da magia (ou da poção/pergaminho) para resistir ao Dissipar. */
+function cdDoItem(origem) {
 	if (origem?.documentName !== "Item" || !["magia", "consumivel"].includes(origem.type)) return null;
 	if (origem.type === "consumivel" && !["potion", "scroll"].includes(origem.system?.tipo)) return null;
 	const cd = Number(origem.system?.resistencia?.cd);
@@ -79,7 +83,7 @@ async function postarBotao(item, total) {
 		speaker: ChatMessage.getSpeaker({ actor: item.actor }),
 		content: `<p><strong>Dissipar Magia</strong>: CD até ${total}.</p><button type="button" class="t20c-dissipar" data-total="${total}">Dissipar nos tokens selecionados</button>`,
 		flags: { [MODULE_ID]: { dissipar: total } }
-	});
+	}, modoDoChat());
 }
 
 async function dissipar(total) {
@@ -99,7 +103,7 @@ async function dissipar(total) {
 		for (const e of condicoes) if (actor.effects.has(e.id)) await actor.toggleStatusEffect(e.statuses.first(), { active: false });
 		linhas.push(`${token.name}: ${sai.length ? `dissipou ${sai.map((e) => e.name).join(", ")}` : "nada dissipado"}${fica.length ? `; resistiu: ${fica.map((e) => `${e.name} (CD ${e.getFlag(MODULE_ID, "cdMagia")})`).join(", ")}` : ""}`);
 	}
-	await ChatMessage.create({ content: `<p><strong>Dissipar Magia</strong> (CD até ${total})</p><ul>${linhas.map((l) => `<li>${l}</li>`).join("")}</ul>` });
+	await ChatMessage.create({ content: `<p><strong>Dissipar Magia</strong> (CD até ${total})</p><ul>${linhas.map((l) => `<li>${l}</li>`).join("")}</ul>` }, modoDoChat());
 }
 
 export default {
@@ -113,6 +117,20 @@ export default {
 				if (this.type === "magia" && slug(this.name) === "dissiparmagia") await rolarDissipar(this);
 			} catch (error) {
 				warn("Falha no teste de magia.", error);
+			}
+			// Efeitos que o cartão aplica: a CD vai junto. O sistema põe como origem do efeito o ator, não a magia, e a
+			// CD nunca era achada pela origem: o Dissipar respondia "nada dissipado" para tudo.
+			try {
+				const cd = config.options?.effects?.length ? cdDoItem(this) : null;
+				if (cd) {
+					for (const lista of config.options.effects) {
+						for (const efeito of Array.isArray(lista) ? lista : [lista]) {
+							if (efeito && typeof efeito === "object" && !foundry.utils.getProperty(efeito, `flags.${MODULE_ID}.cdMagia`)) foundry.utils.setProperty(efeito, `flags.${MODULE_ID}.cdMagia`, cd);
+						}
+					}
+				}
+			} catch (error) {
+				warn("Falha ao guardar a CD da magia.", error);
 			}
 			const resultado = await wrapped(config, ...args);
 			if (this._t20cDissipar) await postarBotao(this, this._t20cDissipar).catch((error) => warn("Falha ao montar o Dissipar Magia.", error));

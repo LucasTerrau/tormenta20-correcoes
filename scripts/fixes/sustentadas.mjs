@@ -13,7 +13,19 @@ import { warn, wrap } from "../util.mjs";
  * Também: ao terminar, o sistema só tirava o efeito de alvos que são atores do mundo; tokens não
  * vinculados ficavam com ele. A morte de quem sustenta encerra o efeito ("Morte e duração", JdA p. 227).
  */
-const marca = (combat, { round, turn } = combat ?? {}) => (combat ? `${combat.id}:${round}:${turn}` : null);
+/**
+ * Marca de pagamento: combate, rodada e o combatente da vez (pelo id, não pela posição na ordem). A posição muda no
+ * meio do turno quando alguém sai do combate ou rola iniciativa de novo, e aí o efeito pago parecia não pago.
+ */
+const marca = (combat, round, combatantId) => (combat && combatantId ? `${combat.id}:${round}:${combatantId}` : null);
+const ehOAtor = (a, b) => Boolean(a && b && (a === b || a.uuid === b.uuid));
+
+/** Marca do momento para quem sustenta: o combate em andamento em que ele está (não o que o tracker mostra). */
+function marcaAgora(actor) {
+	const combates = game.combats.filter((c) => c.started && c.combatants.some((cb) => ehOAtor(cb.actor, actor)));
+	const combat = combates.find((c) => c.active) ?? combates[0];
+	return combat ? marca(combat, combat.round, combat.combatant?.id) : null;
+}
 const sustentando = (effect) => effect.statuses?.has("sustentando");
 const deMagia = (effect) => Boolean(effect.getFlag(MODULE_ID, "magia"));
 
@@ -24,14 +36,17 @@ async function encerrarNaoPagos(combat, combatant, context) {
 	const actor = combatant?.actor;
 	// Turno pulado (o mestre avançou vários de uma vez): não houve chance de pagar.
 	if (!actor || context?.skipped) return;
-	// Em _onEndTurn o combate já está no turno seguinte; o contexto traz o turno que terminou.
-	const agora = marca(combat, context);
+	// Em _onEndTurn o combate já está no turno seguinte; o contexto traz a rodada do turno que terminou.
+	const agora = marca(combat, context?.round ?? combat.round, combatant.id);
 	const vencidos = actor.effects.filter((e) => sustentando(e) && e.getFlag(MODULE_ID, "sustentadoEm") !== agora);
 	if (!vencidos.length) return;
 	await actor.deleteEmbeddedDocuments("ActiveEffect", vencidos.map((e) => e.id));
+	// NPC (sem jogador dono): só para o mestre, como as rolagens privadas dele.
+	const temJogador = game.users.some((u) => !u.isGM && actor.testUserPermission(u, "OWNER"));
 	await ChatMessage.create({
 		speaker: ChatMessage.getSpeaker({ actor }),
-		content: `<p><strong>${actor.name}</strong> não pagou para sustentar ${vencidos.map(habilidade).join(", ")}: o efeito terminou (JdA p. 227).</p>`
+		content: `<p><strong>${actor.name}</strong> não pagou para sustentar ${vencidos.map(habilidade).join(", ")}: o efeito terminou (JdA p. 227).</p>`,
+		...(temJogador ? {} : { whisper: game.users.filter((u) => u.isGM).map((u) => u.id) })
 	});
 }
 
@@ -69,7 +84,7 @@ export default {
 		});
 		Hooks.on("preCreateActiveEffect", (effect, data) => {
 			// "Sustentando" criado neste turno: já conta como pago (o custo da magia cobre o turno em que foi lançada).
-			if (sustentando(effect)) effect.updateSource({ [`flags.${MODULE_ID}.sustentadoEm`]: marca(game.combat) });
+			if (sustentando(effect)) effect.updateSource({ [`flags.${MODULE_ID}.sustentadoEm`]: marcaAgora(effect.parent) });
 			else if (data.flags?.[MODULE_ID]?.magiaSustentada && data.duration?.expiry === "sustainEnd") {
 				umaMagiaPorVez(data).catch((error) => warn("Falha ao encerrar a magia sustentada anterior.", error));
 			}
@@ -77,7 +92,7 @@ export default {
 		// O diálogo "sustentar" do sistema renova o efeito (duração 1): é o pagamento deste turno.
 		Hooks.on("preUpdateActiveEffect", (effect, changes) => {
 			if (!sustentando(effect) || !foundry.utils.hasProperty(changes, "duration.value")) return;
-			foundry.utils.setProperty(changes, `flags.${MODULE_ID}.sustentadoEm`, marca(game.combat));
+			foundry.utils.setProperty(changes, `flags.${MODULE_ID}.sustentadoEm`, marcaAgora(effect.parent));
 		});
 		// "A morte de um personagem não afeta suas habilidades (exceto sustentadas)" (JdA p. 227): morto, o
 		// que ele sustentava termina.

@@ -299,8 +299,9 @@ async function executar(item, actor, op) {
 	const resultado = await testar(actor, r.chave, r.cd, r.bonus);
 	if (!resultado) return;
 	const linhas = [`${OFICIOS[r.oficio] ?? r.chave}: ${resultado.total} contra CD ${r.cd} — ${resultado.passou ? "fabricou" : "não conseguiu (o livro não diz o que se perde; nada foi cobrado)"}`];
+	// O dinheiro pode ter mudado durante o teste: sem pagar, nada é fabricado.
+	if (resultado.passou && !(await pagar(actor, r.custo))) return ui.notifications.warn(`${actor.name} não tem mais T$ ${r.custo} para a matéria-prima: nada foi fabricado.`);
 	if (resultado.passou) {
-		await pagar(actor, r.custo);
 		linhas.push(`Matéria-prima: T$ ${r.custo}. Tempo: ${r.tempo}.`);
 		if (r.pmSacrificio) {
 			await actor.createEmbeddedDocuments("ActiveEffect", [
@@ -394,7 +395,7 @@ async function escreverPergaminho(magia) {
 		flavor: `Escrever pergaminho de ${magia.name} (${pm} PM): ${pericia} ${r.total} contra CD ${cd} — ${r.passou ? `escreveu ${unidades > 1 ? `${unidades} pergaminhos` : "o pergaminho"}; matéria-prima T$ ${custo}, 1 dia` : "não conseguiu (nada foi cobrado)"}${notas.length ? ` (${notas.join("; ")})` : ""}.`
 	});
 	if (!r.passou) return;
-	await pagar(actor, custo);
+	if (!(await pagar(actor, custo))) return ui.notifications.warn(`${actor.name} não tem mais T$ ${custo} para a matéria-prima: o pergaminho não foi escrito.`);
 	const dados = dadosDoPergaminho(magia, pm, unidades, actor);
 	const existente = actor.items.find((i) => i.type === "consumivel" && i.system?.tipo === "scroll" && i.name === dados.name);
 	if (existente) await existente.update({ "system.qtd": (Number(existente.system.qtd) || 0) + unidades });
@@ -418,7 +419,10 @@ async function prepararPocao(item, resultado) {
 	if (!r) return false;
 	await r.teste.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `Preparar poção de ${item.name} (${pm} PM): ${OFICIOS[chave]} ${r.total} contra CD ${cd} — ${r.passou ? `preparou; matéria-prima T$ ${custo}, 1 dia` : "não conseguiu (nada foi cobrado)"}` });
 	if (!r.passou) return false;
-	await pagar(actor, custo);
+	if (!(await pagar(actor, custo))) {
+		ui.notifications.warn(`${actor.name} não tem mais T$ ${custo} para a matéria-prima: a poção não foi preparada.`);
+		return false;
+	}
 	return true;
 }
 
@@ -427,10 +431,18 @@ export default {
 	name: "Fabricação: Preparar Poção, Escrever Pergaminho e botão Fabricar",
 	hint: "Preparar poção cobra 1/3 do preço (T$ 30 × PM²), rola Ofício (alquimista) contra 20 + PM e não gasta PM (o sistema gastava os PM e não cobrava nada). Escrever pergaminho (botão no diálogo da magia, para quem tem Escrever Pergaminho, Tinta do Mago ou Copista): Ofício (escriba), mesma conta, sem aprimoramentos. A ficha de cada item ganha o botão Fabricar: custo, CD, tempo e PM sacrificados pelo livro (melhorias, materiais, encantos, específicos), o teste do Ofício certo e os modificadores da ficha (JdA p. 121–122, 164–167, 333–334).",
 	init() {
+		const fabricavel = (item) => item && ["arma", "equipamento", "consumivel", "tesouro"].includes(item.type);
+		const fabricar = (item) => abrirFabricacao(item).catch((error) => warn("Falha ao abrir a fabricação.", error));
 		Hooks.on("getItemSheetHeaderButtons", (app, buttons) => {
 			const item = app.document ?? app.item;
-			if (!item || !["arma", "equipamento", "consumivel", "tesouro"].includes(item.type)) return;
-			buttons.unshift({ label: "Fabricar", class: "t20c-fabricar", icon: "fas fa-hammer", onclick: () => abrirFabricacao(item).catch((error) => warn("Falha ao abrir a fabricação.", error)) });
+			if (!fabricavel(item)) return;
+			buttons.unshift({ label: "Fabricar", class: "t20c-fabricar", icon: "fas fa-hammer", onclick: () => fabricar(item) });
+		});
+		// Fichas de item em ApplicationV2 (quando o sistema migrar): o mesmo botão no menu do cabeçalho.
+		Hooks.on("getHeaderControlsItemSheetV2", (app, controles) => {
+			const item = app.document;
+			if (!fabricavel(item)) return;
+			controles.unshift({ label: "Fabricar", icon: "fas fa-hammer", action: "t20cFabricar", onClick: () => fabricar(item) });
 		});
 		Hooks.on("renderAbilityUseDialog", (app, html) => {
 			try {

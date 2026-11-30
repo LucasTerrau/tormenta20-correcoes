@@ -36,6 +36,16 @@ function racaComoDocumento(raca) {
 export class CriacaoDePersonagem extends Assistente {
 	static DEFAULT_OPTIONS = { window: { title: "Criar personagem", icon: "fa-solid fa-user-plus" } };
 
+	static DEPENDENTES = {
+		raca: ["escolhaRacial"],
+		classe: ["fixas", "periciasClasse", "periciasInt", "treina", "escolhas", "linhagem", "magias", "escolas", "arma", "armadura", "escudo", "divindade", "poderConcedido", "origemTroca"],
+		origem: ["origemPoderes", "origemItens", "beneficios", "oficioOrigem", "origemTroca", "periciasInt"],
+		divindade: ["poderConcedido"],
+		// O caminho do arcanista (e outras escolhas do 1º nível) muda quantas e quais magias.
+		escolhas: ["magias", "escolas"],
+		metodo: ["periciasInt"]
+	};
+
 	get title() {
 		return `Criar personagem: ${this.actor.name}`;
 	}
@@ -268,6 +278,10 @@ export class CriacaoDePersonagem extends Assistente {
 		const actor = this.actor;
 		const e = this.estado;
 		const cls = this.classe;
+		if (actor.items.some((i) => i.type === "classe")) throw new Error(`${actor.name} já tem classe; o assistente de criação é para fichas novas.`);
+		// Antes de gravar qualquer coisa: a classe precisa existir nos compêndios.
+		const classe = await dadosDoItem(cls?.uuid, { system: { niveis: 1, inicial: true } });
+		if (!classe) throw new Error(`a classe ${cls?.nome ?? ""} não está nos compêndios (falta o módulo Suplementos de Arton?).`);
 		const dinheiroDaOrigem = (this.origem?.itens ?? []).reduce((s, it) => s + (Number(it.dinheiro) || 0), 0);
 		const divindade = this.divindade?.nome ?? (e.divindade === "panteao" ? "Panteão" : e.divindade === "bem" ? "O bem" : "");
 		const update = { name: e.nome || actor.name, "system.detalhes.origem": this.origem?.nome ?? "", "system.detalhes.divindade": divindade, "system.dinheiro.tp": (Number(e.dinheiro) || 0) + dinheiroDaOrigem };
@@ -280,7 +294,6 @@ export class CriacaoDePersonagem extends Assistente {
 		if (raca) await actor.createEmbeddedDocuments("Item", [raca], { t20cRacial: this.racial });
 
 		// Classe e habilidades do 1º nível.
-		const classe = await dadosDoItem(cls.uuid, { system: { niveis: 1, inicial: true } });
 		const [criada] = await actor.createEmbeddedDocuments("Item", [classe], { t20cAssistente: true });
 		const itens = [];
 		const nomes = new Set(actor.items.map((i) => i.name));
@@ -350,7 +363,12 @@ export class CriacaoDePersonagem extends Assistente {
 		if (itens.length) await actor.createEmbeddedDocuments("Item", itens, { t20cAssistente: true });
 		await aplicarBonusDasConcessoes(actor, concessoes.bonus, this.d?.PERICIAS);
 		// Armadura e escudo vestidos; PV e PM cheios.
-		const vestir = actor.items.filter((i) => i.type === "equipamento" && ["leve", "pesada", "escudo"].includes(i.system?.tipo)).map((i) => ({ _id: i.id, "system.equipado": true }));
+		// Uma armadura só (a escolhida; senão a de maior Defesa) e um escudo: a da origem (Gibão de peles) e a escolhida
+		// eram vestidas juntas.
+		const armaduras = actor.items.filter((i) => i.type === "equipamento" && ["leve", "pesada"].includes(i.system?.tipo));
+		const armadura = armaduras.find((i) => i._stats?.compendiumSource === e.armadura) ?? [...armaduras].sort((a, b) => (Number(b.system?.armadura?.value) || 0) - (Number(a.system?.armadura?.value) || 0))[0];
+		const escudo = actor.items.find((i) => i.type === "equipamento" && i.system?.tipo === "escudo");
+		const vestir = [armadura, escudo].filter(Boolean).map((i) => ({ _id: i.id, "system.equipado": true }));
 		if (vestir.length) await actor.updateEmbeddedDocuments("Item", vestir);
 		await actor.update({ "system.attributes.pv.value": Number(actor.system.attributes.pv.max) || 0, "system.attributes.pm.value": Number(actor.system.attributes.pm.max) || 0 });
 		// Escolhas permanentes que o subir de nível precisa saber.
@@ -504,7 +522,11 @@ const PASSO_CLASSE = {
 	render(app) {
 		if (!app.d?.CLASSES) return `<p class="t20c-aviso">As tabelas de classes ainda não foram geradas (scripts/criador/dados.mjs).</p>`;
 		const P = app.d.PERICIAS;
-		const classes = Object.entries(app.d.CLASSES).sort((a, b) => a[1].nome.localeCompare(b[1].nome));
+		// Só as classes que estão nos compêndios: sem o Suplementos de Arton, as variantes não existem, e escolher uma
+		// quebrava a criação no meio.
+		const classes = Object.entries(app.d.CLASSES)
+			.filter(([, c]) => app.c.itens.some((i) => i.uuid === c.uuid))
+			.sort((a, b) => a[1].nome.localeCompare(b[1].nome));
 		const cartoes = classes
 			.map(([slug, c]) => {
 				const img = app.c.itens.find((i) => i.uuid === c.uuid)?.img;
@@ -711,7 +733,9 @@ const PASSO_DIVINDADE = {
 		const e = app.estado;
 		if (r.obrigatoria && !e.divindade) return `${app.classe.nome} precisa ser devoto.`;
 		if (!app.divindade) return null;
-		const disponiveis = (app.divindade.poderes ?? []).filter((p) => p.uuid).length;
+		// Conta só os poderes que estão nos compêndios (sem o suplemento, um deus menor não tinha nada para escolher e o
+		// passo nunca liberava).
+		const disponiveis = (app.divindade.poderes ?? []).filter((p) => p.uuid && app.c.itens.some((i) => i.uuid === p.uuid)).length;
 		const precisa = Math.min(r.poderes, disponiveis);
 		return lista(e.poderConcedido).length < precisa ? `Escolha ${precisa} ${precisa > 1 ? "poderes concedidos" : "poder concedido"}.` : null;
 	}

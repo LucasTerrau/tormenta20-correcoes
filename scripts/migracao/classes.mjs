@@ -5,7 +5,7 @@
  */
 import { MODULE_ID } from "../constants.mjs";
 import { CORRECOES, REQUER } from "./classes-dados.mjs";
-import { atualizarEfeitoNovo, mesclar, setarCaminho } from "./suplementos.mjs";
+import { atualizarEfeitoNovo, remendarEfeito, setarCaminho } from "./suplementos.mjs";
 
 function contar(stats, regra) {
 	if (stats) stats[regra] = (stats[regra] ?? 0) + 1;
@@ -27,6 +27,13 @@ function correcaoDo(item) {
 	return null;
 }
 
+/** Correções da tabela de classes que valem para este efeito (para gravar a marca junto). */
+export function remendosDasClasses(item, ef) {
+	if (item?.type !== "poder") return [];
+	const patch = correcaoDo(item)?.efeitos?.[ef?._id];
+	return patch ? [{ chave: "cls", patch }] : [];
+}
+
 /** @returns {boolean} se mudou algo */
 export function corrigirClasses(item, stats) {
 	if (item?.type !== "poder") return false;
@@ -35,7 +42,7 @@ export function corrigirClasses(item, stats) {
 	if (correcao) {
 		for (const ef of item.effects ?? []) {
 			const patch = correcao.efeitos[ef._id];
-			if (patch && mesclar(ef, patch)) {
+			if (patch && remendarEfeito(ef, "cls", patch)) {
 				contar(stats, "classe-efeito");
 				mudou = true;
 			}

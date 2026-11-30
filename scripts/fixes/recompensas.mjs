@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../constants.mjs";
-import { warn, wrap } from "../util.mjs";
+import { travado, warn, wrap } from "../util.mjs";
 
 /**
  * Recompensas (JdA p. 282 e 326; Ameaças de Arton, "Encontros" e "Recompensas por Vários Inimigos"):
@@ -139,6 +139,8 @@ async function darXP(message, raiz, fator) {
 	const r = calcular(raiz, dados);
 	if (!r) return ui.notifications.warn("Marque ao menos um personagem.");
 	const xp = Math.floor(r.porPersonagem * fator);
+	// A marca vai antes da XP: um segundo clique (ou o outro mestre) vê que já foi lançada.
+	await message.setFlag(MODULE_ID, "xpAplicado", true);
 	const linhas = [];
 	for (const p of r.personagens) {
 		const actor = foundry.utils.fromUuidSync(p.uuid);
@@ -148,7 +150,6 @@ async function darXP(message, raiz, fator) {
 		linhas.push(`${actor.name}: ${atual} → ${atual + xp}`);
 	}
 	const resultado = { 1: "vitória", 0.5: "empate (metade)", 0.25: "derrota (um quarto)" }[fator];
-	await message.setFlag(MODULE_ID, "xpAplicado", true);
 	await ChatMessage.create({
 		content: `<p><strong>XP do combate</strong> (${resultado}${r.pelaRegraDoEncontro ? ", pelo ND do encontro" : ""}): +${xp} para cada um.</p><ul>${linhas.map((l) => `<li>${l}</li>`).join("")}</ul>`
 	});
@@ -219,13 +220,16 @@ export default {
 				});
 			}
 			for (const botao of raiz.querySelectorAll("[data-t20c-xp]")) {
-				botao.addEventListener("click", async (event) => {
+				botao.addEventListener("click", (event) => {
 					event.preventDefault();
-					if (message.getFlag(MODULE_ID, "xpAplicado")) {
-						const confirma = await foundry.applications.api.DialogV2.confirm({ window: { title: "XP já lançada" }, content: "<p>A XP deste combate já foi lançada. Lançar de novo?</p>", rejectClose: false });
-						if (!confirma) return;
-					}
-					darXP(message, raiz, Number(botao.dataset.t20cXp)).catch((error) => warn("Falha ao lançar a XP.", error));
+					// Uma vez por vez neste cliente: clique duplo não lança a XP duas vezes.
+					travado(`xp:${message.id}`, async () => {
+						if (message.getFlag(MODULE_ID, "xpAplicado")) {
+							const confirma = await foundry.applications.api.DialogV2.confirm({ window: { title: "XP já lançada" }, content: "<p>A XP deste combate já foi lançada. Lançar de novo?</p>", rejectClose: false });
+							if (!confirma) return;
+						}
+						await darXP(message, raiz, Number(botao.dataset.t20cXp));
+					}).catch((error) => warn("Falha ao lançar a XP.", error));
 				});
 			}
 		});

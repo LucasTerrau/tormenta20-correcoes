@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../constants.mjs";
 import { aprimoramentosAplicados } from "../magia/regras.mjs";
 import { warn, wrap } from "../util.mjs";
-import { decideAqui } from "./poderes-automaticos.mjs";
+import { executaAqui } from "./poderes-automaticos.mjs";
 
 /**
  * Poderes que dependem do uso e que um efeito sozinho não faz:
@@ -133,17 +133,33 @@ export default {
 			}
 			return lista;
 		});
+		// O que foi marcado no diálogo vale só se o uso acontecer: o sistema confere PM e munição depois do diálogo e
+		// pode parar a rolagem. Antes, a fadiga do Exercitar e o cartão do Campeão vinham mesmo com o uso abortado.
 		wrap("tormenta20.applications.AbilityUseDialog.create", async function (wrapped, item, ...args) {
 			const resultado = await wrapped(item, ...args);
 			try {
 				const actor = item?.actor;
 				if (resultado && actor) {
 					const usados = aprimoramentosAplicados({ applicableOnUseEffects: item.applicableOnUseEffects ?? item._allApplicableOnUseEffects?.() ?? [] }, resultado);
-					if (usados.some(({ effect }) => effect.parent?.name === "Exercitar os Músculos Arcanos")) await exercitar(actor);
-					if (tem(actor, "Campeão")) {
-						const gasto = usados.filter(({ effect }) => /^(Ataque Especial|Golpe Pessoal)/.test(effect.parent?.name ?? effect.name ?? "")).reduce((s, { effect, qty }) => s + (Number(effect.system?.abilityUse?.custo) || 0) * qty, 0);
-						if (gasto > 0) await cartaoDoCampeao(actor, gasto);
-					}
+					const gasto = tem(actor, "Campeão")
+						? usados.filter(({ effect }) => /^(Ataque Especial|Golpe Pessoal)/.test(effect.parent?.name ?? effect.name ?? "")).reduce((s, { effect, qty }) => s + (Number(effect.system?.abilityUse?.custo) || 0) * qty, 0)
+						: 0;
+					item._t20cDepoisDoUso = { exercitar: usados.some(({ effect }) => effect.parent?.name === "Exercitar os Músculos Arcanos"), gasto };
+				}
+			} catch (error) {
+				warn("Falha nos poderes de uso.", error);
+			}
+			return resultado;
+		});
+		wrap("CONFIG.Item.documentClass.prototype.displayCard", async function (wrapped, config = {}, ...args) {
+			const pendente = this._t20cDepoisDoUso;
+			delete this._t20cDepoisDoUso;
+			const resultado = await wrapped(config, ...args);
+			try {
+				const actor = this.actor;
+				if (pendente && actor && Array.isArray(config.options?.effects)) {
+					if (pendente.exercitar) await exercitar(actor);
+					if (pendente.gasto > 0) await cartaoDoCampeao(actor, pendente.gasto);
 				}
 			} catch (error) {
 				warn("Falha nos poderes de uso.", error);
@@ -165,7 +181,7 @@ export default {
 		// Fim da cena: a contagem do Exercitar recomeça.
 		const zerar = (actor) => actor?.getFlag(MODULE_ID, "exercitar") && actor.unsetFlag(MODULE_ID, "exercitar");
 		Hooks.on("deleteCombat", (combat) => {
-			for (const c of combat.combatants ?? []) if (c.actor && decideAqui(c.actor)) zerar(c.actor);
+			for (const c of combat.combatants ?? []) if (c.actor && executaAqui(c.actor)) zerar(c.actor);
 		});
 		Hooks.on("t20cDescanso", (actor) => zerar(actor));
 	}

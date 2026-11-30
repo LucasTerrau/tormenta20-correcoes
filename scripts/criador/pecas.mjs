@@ -158,20 +158,25 @@ export function seloPrerequisito(s) {
 /* -------------------------------------------- listas de poderes */
 
 /** Subtipos de poder geral que valem para qualquer raça (os outros são poderes de raça, Heróis de Arton). */
-const GERAIS_COMUNS = new Set(["combate", "destino", "magia", "tormenta", "grupo", ""]);
+/**
+ * Subtipos dos poderes gerais que qualquer um pode escolher ("geupo" é um erro de digitação de um suplemento). O
+ * resto (distinções, complicações, implantes, sub-raças, poderes de vampiro do Guia de NPCs, sem subtipo) vem de
+ * outra fonte; antes, tudo que não tinha nome de raça no subtipo aparecia para todo mundo.
+ */
+const GERAIS_COMUNS = new Set(["combate", "destino", "magia", "tormenta", "grupo", "geupo"]);
 /** Montarias e parceiros ficam como "poder geral" nos compêndios, mas vêm de habilidades, não se escolhem. */
 const NAO_ESCOLHIVEIS = new Set(["montaria", "parceiro", "parceiros"]);
 
 /** Poderes gerais que o personagem pode pegar: os comuns e os da própria raça. */
 export function poderesGerais(c, raca) {
-	const racas = new Set(c.racas.map((r) => normalizar(r.name)));
 	const minha = normalizar(raca);
 	return c.poderes
 		.filter((p) => {
 			if (p.system?.tipo !== "geral") return false;
 			const sub = normalizar(p.system?.subtipo);
 			if (NAO_ESCOLHIVEIS.has(sub)) return false;
-			return GERAIS_COMUNS.has(sub) || !racas.has(sub) || sub === minha;
+			// Da própria raça, inclusive as variantes ("qareen de luz", "moreau do lobo").
+			return GERAIS_COMUNS.has(sub) || (Boolean(minha) && (sub === minha || sub.startsWith(`${minha} `)));
 		})
 		.sort((a, b) => a.name.localeCompare(b.name));
 }

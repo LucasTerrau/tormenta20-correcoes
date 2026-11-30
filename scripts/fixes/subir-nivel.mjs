@@ -17,7 +17,9 @@ const slug = (texto) => String(texto ?? "").normalize("NFD").replace(/[̀-ͯ]/g,
 export function faltando(actor, classe) {
 	const nivel = Number(classe.system?.niveis) || 0;
 	const tem = new Set(actor.items.map((i) => i.name));
-	return (PROGRESSAO[slug(classe.name)] ?? []).filter((h) => h.nivel <= nivel && !tem.has(h.nome));
+	// "Caminho do Arcanista: Mago" (item do sistema 1.6.7) conta como o "Caminho do Arcanista" da tabela.
+	const temComOpcao = (nome) => actor.items.some((i) => String(i.name ?? "").startsWith(`${nome}:`));
+	return (PROGRESSAO[slug(classe.name)] ?? []).filter((h) => h.nivel <= nivel && !tem.has(h.nome) && !temComOpcao(h.nome));
 }
 
 export async function dadosDa(habilidade) {
@@ -46,7 +48,8 @@ async function oferecer(actor, classe, lista) {
 		],
 		rejectClose: false
 	});
-	if (!Array.isArray(marcadas) || !marcadas.length) return marcadas === "nao" ? "recusou" : null;
+	// Fechar a janela no X conta como "Agora não": antes voltava a perguntar a cada carga do mundo, uma janela por arcanista.
+	if (!Array.isArray(marcadas) || !marcadas.length) return marcadas === "nao" || marcadas === null ? "recusou" : null;
 	const dados = (await Promise.all(marcadas.map(dadosDa))).filter(Boolean);
 	if (dados.length) await actor.createEmbeddedDocuments("Item", dados);
 	return "criou";

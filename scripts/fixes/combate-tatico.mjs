@@ -233,11 +233,7 @@ export default {
 		wrap("tormenta20.applications.AbilityUseDialog.create", async function (wrapped, item, ...args) {
 			const resultado = await wrapped(item, ...args);
 			try {
-				if (resultado && item?.type === "arma") {
-					const escolhidas = marcadas(resultado);
-					item._t20cOpcoes = escolhidas;
-					if (escolhidas.has("investida") && item.actor) await aplicarInvestida(item.actor);
-				}
+				if (resultado && item?.type === "arma") item._t20cOpcoes = marcadas(resultado);
 			} catch (error) {
 				warn("Falha ao aplicar a opção de combate.", error);
 			}
@@ -247,6 +243,9 @@ export default {
 			const resultado = wrapped(...args);
 			try {
 				if (!Array.isArray(resultado?.parts) || !this.actor || !canvas?.ready) return resultado;
+				// Só na rolagem (o sistema rola uma cópia do item). O item da ficha também passa por aqui ao montar os
+				// rótulos, e o ataque mostrado na ficha mudava conforme o alvo marcado.
+				if (this.actor.items.get(this.id) === this) return resultado;
 				const alvos = [...(game.user?.targets ?? [])].filter((t) => t.actor && t.actor !== this.actor);
 				if (!alvos.length) return resultado;
 				// O token selecionado do ator (um ator com vínculo pode ter vários tokens na cena).
@@ -263,7 +262,12 @@ export default {
 		});
 		// Nota no cartão: quais situações entraram no ataque.
 		wrap("CONFIG.Item.documentClass.prototype.displayCard", function (wrapped, config = {}, ...args) {
+			// Investida: o –2 na Defesa vem só se o ataque acontecer (antes vinha mesmo com o uso abortado por falta de PM).
+			if (this._t20cOpcoes?.has("investida") && this.actor && Array.isArray(config.options?.effects)) {
+				aplicarInvestida(this.actor).catch((error) => warn("Falha ao aplicar a Investida.", error));
+			}
 			const mods = this._t20cSituacoes;
+			delete this._t20cSituacoes;
 			if (mods?.length) {
 				const texto = mods.map(([r, v]) => `${r} ${v > 0 ? "+" : ""}${v}`).join(", ");
 				config.t20cSituacoes = texto;

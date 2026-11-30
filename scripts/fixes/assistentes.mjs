@@ -3,8 +3,8 @@ import { CriacaoDePersonagem } from "../criador/criacao.mjs";
 import { SubirDeNivel } from "../criador/nivel.mjs";
 import { dados } from "../criador/fontes.mjs";
 import { escapar, normalizar, xpDoNivel } from "../criador/regras.mjs";
-import { warn } from "../util.mjs";
-import { decideAqui } from "./poderes-automaticos.mjs";
+import { travado, warn } from "../util.mjs";
+import { executaAqui } from "./poderes-automaticos.mjs";
 
 /**
  * Assistentes de criação de personagem e de subir de nível (JdA p. 16–17, 35, 85 e 140).
@@ -17,13 +17,31 @@ import { decideAqui } from "./poderes-automaticos.mjs";
  * - Quando a XP alcança o próximo nível (Tabela 1-4), o dono do personagem recebe no chat um cartão com o
  *   botão do assistente (uma vez por nível).
  */
+/**
+ * Uma janela por ficha: o botão do cabeçalho e o do cartão no chat abriam janelas separadas, e concluir as duas
+ * aplicava dois níveis. Se já existe, ela vem para a frente.
+ */
+function abrirUma(Classe, prefixo, actor) {
+	const id = `t20c-${prefixo}-${actor.id}`;
+	const aberta = foundry.applications.instances.get(id);
+	if (aberta) {
+		aberta.bringToFront?.();
+		return aberta.render({ force: true });
+	}
+	return new Classe(actor, { id }).render({ force: true });
+}
+
 export function abrirCriacao(actor) {
-	if (actor.items.some((i) => i.type === "classe")) ui.notifications.warn(`${actor.name} já tem classe: o assistente de criação foi feito para fichas novas.`);
-	return new CriacaoDePersonagem(actor).render({ force: true });
+	// O botão do cabeçalho é montado uma vez e continua dizendo "Criar personagem" depois que a ficha ganha classe.
+	if (actor.items.some((i) => i.type === "classe")) {
+		ui.notifications.warn(`${actor.name} já tem classe: o assistente de criação é para fichas novas. Use "Subir de nível".`);
+		return null;
+	}
+	return abrirUma(CriacaoDePersonagem, "criar", actor);
 }
 
 export function abrirSubirDeNivel(actor) {
-	return new SubirDeNivel(actor).render({ force: true });
+	return abrirUma(SubirDeNivel, "nivel", actor);
 }
 
 const CANAL = `module.${MODULE_ID}`;
@@ -31,6 +49,11 @@ const CANAL = `module.${MODULE_ID}`;
 let pedido = null;
 
 async function novoPersonagem() {
+	// Clique duplo no botão criava duas fichas.
+	return travado("novoPersonagem", criarNovoPersonagem);
+}
+
+async function criarNovoPersonagem() {
 	if (game.user.can("ACTOR_CREATE")) {
 		const actor = await Actor.create({ name: "Novo personagem", type: "character" });
 		if (actor) abrirCriacao(actor);
@@ -144,22 +167,29 @@ export default {
 	name: "Assistentes de criação e de subir de nível",
 	hint: "Criação passo a passo (atributos por pontos ou rolagem, raça, classe, origem, divindade, perícias, magias, equipamento) e subir de nível com as habilidades da tabela, o poder, as magias e a multiclasse. Botões na ficha e na aba de atores (jogador sem permissão de criar atores pede, e o mestre conectado cria a ficha para ele); ao apagar uma classe, oferece apagar as habilidades e os poderes dela; aviso no chat quando a XP chega ao próximo nível (JdA p. 16–17, 35, 85, 140).",
 	init() {
+		const botaoDaFicha = (actor) =>
+			actor.items.some((i) => i.type === "classe")
+				? { label: "Subir de nível", class: "t20c-subir", action: "t20cSubir", icon: "fa-solid fa-angles-up", onclick: () => abrirSubirDeNivel(actor) }
+				: { label: "Criar personagem", class: "t20c-criar", action: "t20cCriar", icon: "fa-solid fa-user-plus", onclick: () => abrirCriacao(actor) };
 		Hooks.on("getActorSheetHeaderButtons", (app, botoes) => {
 			const actor = app.document ?? app.actor;
 			if (actor?.type !== "character" || !actor.isOwner) return;
-			const temClasse = actor.items.some((i) => i.type === "classe");
-			botoes.unshift(
-				temClasse
-					? { label: "Subir de nível", class: "t20c-subir", icon: "fa-solid fa-angles-up", onclick: () => abrirSubirDeNivel(actor) }
-					: { label: "Criar personagem", class: "t20c-criar", icon: "fa-solid fa-user-plus", onclick: () => abrirCriacao(actor) }
-			);
+			const { action, ...botao } = botaoDaFicha(actor);
+			botoes.unshift(botao);
+		});
+		// Fichas em ApplicationV2 (quando o sistema migrar): o mesmo botão no menu do cabeçalho.
+		Hooks.on("getHeaderControlsActorSheetV2", (app, controles) => {
+			const actor = app.document;
+			if (actor?.type !== "character" || !actor.isOwner) return;
+			const b = botaoDaFicha(actor);
+			controles.unshift({ label: b.label, icon: b.icon, action: b.action, onClick: b.onclick });
 		});
 		Hooks.on("deleteItem", (item, options, userId) => {
 			if (userId !== game.userId || item.type !== "classe" || item.parent?.type !== "character" || options.t20cSemPerguntar) return;
 			perguntarPoderesDaClasse(item.parent, item).catch((error) => warn("Falha ao oferecer apagar os poderes da classe.", error));
 		});
 		Hooks.on("updateActor", (actor, changes) => {
-			if (actor.type !== "character" || !foundry.utils.hasProperty(changes, "system.attributes.nivel.xp.value") || !decideAqui(actor)) return;
+			if (actor.type !== "character" || !foundry.utils.hasProperty(changes, "system.attributes.nivel.xp.value") || !executaAqui(actor)) return;
 			avisarNivel(actor).catch((error) => warn("Falha ao avisar o novo nível.", error));
 		});
 		Hooks.on("renderChatMessageHTML", (message, html) => {

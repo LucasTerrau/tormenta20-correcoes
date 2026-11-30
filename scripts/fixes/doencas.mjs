@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../constants.mjs";
 import { DOENCAS } from "../migracao/doencas-dados.mjs";
 import { equipado } from "../magia/regras.mjs";
-import { warn, wrap } from "../util.mjs";
+import { aoPedido, pedirAoMestre, travado, warn, wrap } from "../util.mjs";
 
 /**
  * Doenças (JdA p. 318; Ameaças de Arton p. 358–359). O sistema só tem a condição Doente, sem regra.
@@ -270,7 +270,10 @@ async function tratar(paciente, efeito, curandeiro) {
 	const natural = teste.dice?.find((d) => d.faces === 20)?.total;
 	const passou = natural === 20 || (natural !== 1 && teste.total >= dados.cd);
 	await teste.toMessage({ speaker: ChatMessage.getSpeaker({ actor: curandeiro }), flavor: `Tratamento de ${doenca.nome} em ${paciente.name} (Cura contra CD ${dados.cd}) — ${passou ? "+5 no próximo teste de Fortitude contra a doença" : "não ajudou"}` });
-	if (passou) await efeito.update({ [`flags.${MODULE_ID}.doenca.tratamento`]: true });
+	if (!passou) return;
+	// Curandeiro tratando outro personagem: ele não pode alterar o efeito do paciente, e o +5 se perdia. O mestre grava.
+	if (efeito.isOwner) await efeito.update({ [`flags.${MODULE_ID}.doenca.tratamento`]: true });
+	else if (!pedirAoMestre("tratamentoDeDoenca", { efeito: efeito.uuid })) ui.notifications.warn(`O +5 do tratamento precisa de um mestre conectado para ser anotado na ficha de ${paciente.name}.`);
 }
 
 /**
@@ -384,14 +387,17 @@ export default {
 				if (dadosDia) {
 					const actor = fromUuidSync(dadosDia.ator);
 					for (const botao of raiz.querySelectorAll("[data-t20c-doenca-teste]")) {
-						botao.addEventListener("click", async () => {
-							const efeito = actor?.effects.get(botao.dataset.t20cDoencaTeste);
-							if (!efeito) return ui.notifications.warn("Essa doença já foi curada.");
-							if (!actor.isOwner) return ui.notifications.warn("Só o dono do personagem ou o mestre rola o teste.");
-							if (efeito.getFlag(MODULE_ID, "cartaoTestado") === message.id) return ui.notifications.warn("O teste deste dia já foi feito.");
-							await efeito.setFlag(MODULE_ID, "cartaoTestado", message.id);
-							await testeDoDia(actor, efeito);
-						});
+						botao.addEventListener("click", () =>
+							// Clique duplo: a marca do cartão só chega depois de gravada, e o segundo clique rolava de novo.
+							travado(`doenca:${botao.dataset.t20cDoencaTeste}`, async () => {
+								const efeito = actor?.effects.get(botao.dataset.t20cDoencaTeste);
+								if (!efeito) return ui.notifications.warn("Essa doença já foi curada.");
+								if (!actor.isOwner) return ui.notifications.warn("Só o dono do personagem ou o mestre rola o teste.");
+								if (efeito.getFlag(MODULE_ID, "cartaoTestado") === message.id) return ui.notifications.warn("O teste deste dia já foi feito.");
+								await efeito.setFlag(MODULE_ID, "cartaoTestado", message.id);
+								await testeDoDia(actor, efeito);
+							}).catch((error) => warn("Falha no teste do dia da doença.", error))
+						);
 					}
 					for (const botao of raiz.querySelectorAll("[data-t20c-doenca-tratar]")) {
 						botao.addEventListener("click", async () => {
@@ -414,11 +420,13 @@ export default {
 				caixa.className = "t20c-doenca-expor";
 				caixa.innerHTML = doencas.map((d) => `<button type="button" data-chave="${d.chave}" data-cd="${d.cd}">Se acertou, expor os alvos a ${DOENCAS[d.chave].nome} (Fort CD ${d.cd})</button>`).join("");
 				for (const botao of caixa.querySelectorAll("button")) {
-					botao.addEventListener("click", async () => {
-						const atores = alvosOuSelecionados();
-						if (!atores.length) return ui.notifications.warn("Marque os alvos (ou selecione os tokens) atingidos.");
-						for (const a of atores) await expor(a, botao.dataset.chave, { cd: Number(botao.dataset.cd) });
-					});
+					botao.addEventListener("click", () =>
+						travado(`exposicao:${message.id}:${botao.dataset.chave}`, async () => {
+							const atores = alvosOuSelecionados();
+							if (!atores.length) return ui.notifications.warn("Marque os alvos (ou selecione os tokens) atingidos.");
+							for (const a of atores) await expor(a, botao.dataset.chave, { cd: Number(botao.dataset.cd) });
+						}).catch((error) => warn("Falha ao expor à doença.", error))
+					);
 				}
 				(raiz.querySelector(".card-content, .message-content") ?? raiz).appendChild(caixa);
 			} catch (error) {
@@ -462,6 +470,12 @@ export default {
 			const doenca = DOENCAS[dados.chave];
 			const aviso = doenca.cura === "magica" ? " (A Podridão da Múmia só é curada por magia: confira se o efeito foi mágico.)" : "";
 			ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `${doenca.nome}: a condição Doente foi removida de ${actor.name}; a doença acabou.${aviso}` });
+		});
+		aoPedido("tratamentoDeDoenca", async (dados, usuario) => {
+			const efeito = await fromUuid(dados.efeito);
+			// Quem pede precisa ao menos ver o paciente (o curandeiro do grupo), e o efeito precisa ser uma doença.
+			if (!dadosDe(efeito)?.chave || !efeito.parent?.testUserPermission?.(usuario, "LIMITED")) return;
+			await efeito.update({ [`flags.${MODULE_ID}.doenca.tratamento`]: true });
 		});
 		const modulo = game.modules.get(MODULE_ID);
 		Hooks.once("ready", () => {

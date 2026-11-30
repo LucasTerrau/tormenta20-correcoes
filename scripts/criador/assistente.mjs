@@ -1,4 +1,50 @@
+import { MODULE_ID } from "../constants.mjs";
 import { fecharDicas, ligarDicas } from "./dicas.mjs";
+
+/** Como a ficha estava antes de o assistente gravar (para desfazer se der erro no meio). */
+function fotografar(actor) {
+	return actor.toObject();
+}
+
+/**
+ * Anota o que este cliente cria na ficha enquanto o assistente grava (itens, efeitos, poderes raciais que o sistema
+ * cria junto com a raça). O que o mestre ou outro jogador criar ao mesmo tempo fica de fora e não é desfeito.
+ */
+function anotarCriados(actor) {
+	const criados = { itens: new Set(), efeitos: [] };
+	const doAtor = (doc) => doc?.parent === actor || doc?.parent?.parent === actor;
+	const ganchos = [
+		["createItem", Hooks.on("createItem", (item, options, userId) => userId === game.userId && item.parent === actor && criados.itens.add(item.id))],
+		["createActiveEffect", Hooks.on("createActiveEffect", (efeito, options, userId) => userId === game.userId && doAtor(efeito) && criados.efeitos.push(efeito))]
+	];
+	criados.parar = () => ganchos.forEach(([nome, id]) => Hooks.off(nome, id));
+	return criados;
+}
+
+/**
+ * Volta a ficha ao que era: apaga o que o assistente criou, devolve os dados dos itens que ele mudou (o nível da classe)
+ * e os campos da ficha que ele escreve. Sem isso, um erro no meio deixava, por exemplo, o nível da classe aumentado sem
+ * as habilidades, e concluir de novo dava mais um nível; na criação, a raça ficava gravada e cada nova tentativa batia
+ * nos poderes raciais repetidos.
+ */
+async function desfazer(actor, antes, criados) {
+	const itens = [...criados.itens].filter((id) => actor.items.has(id));
+	if (itens.length) await actor.deleteEmbeddedDocuments("Item", itens, { t20cSemPerguntar: true });
+	for (const efeito of criados.efeitos) {
+		const dono = efeito.parent;
+		if (dono && dono.effects?.has(efeito.id) && (dono === actor || actor.items.has(dono.id))) await dono.deleteEmbeddedDocuments("ActiveEffect", [efeito.id]);
+	}
+	const itensAntes = new Map((antes.items ?? []).map((i) => [i._id, i]));
+	const mudados = [];
+	for (const item of actor.items) {
+		const fonte = itensAntes.get(item.id);
+		if (fonte && (JSON.stringify(item._source.system) !== JSON.stringify(fonte.system) || item.name !== fonte.name)) mudados.push({ _id: item.id, name: fonte.name, system: fonte.system });
+	}
+	if (mudados.length) await actor.updateEmbeddedDocuments("Item", mudados, { t20cAssistente: true });
+	// Só o que os assistentes escrevem (PV e PM atuais ficam: podem ter mudado no combate enquanto isso).
+	const s = antes.system ?? {};
+	await actor.update({ name: antes.name, "system.atributos": s.atributos, "system.pericias": s.pericias, "system.detalhes": s.detalhes, "system.dinheiro": s.dinheiro, [`flags.${MODULE_ID}`]: antes.flags?.[MODULE_ID] ?? {} });
+}
 
 /**
  * Janela em passos dos assistentes de criação e de subir de nível.
@@ -20,6 +66,12 @@ export class Assistente extends foundry.applications.api.ApplicationV2 {
 		this.estado = {};
 		this.atual = 0;
 	}
+
+	/**
+	 * Escolhas que dependem de outra: quando a de cima muda, as de baixo são apagadas (a raça nova não herda os +1 da
+	 * anterior, a classe nova não herda as magias e perícias da anterior). { campo: ["dependente", …] }
+	 */
+	static DEPENDENTES = {};
 
 	/** @abstract @returns {object[]} */
 	get passos() {
@@ -110,7 +162,11 @@ export class Assistente extends foundry.applications.api.ApplicationV2 {
 	}
 
 	gravar(caminho, valor) {
+		const antes = foundry.utils.getProperty(this.estado, caminho);
 		foundry.utils.setProperty(this.estado, caminho, valor);
+		const raiz = caminho.split(".")[0];
+		if (antes === valor || Array.isArray(valor)) return;
+		for (const dependente of this.constructor.DEPENDENTES[raiz] ?? []) delete this.estado[dependente];
 	}
 
 	#passoAtual() {
@@ -213,15 +269,31 @@ export class Assistente extends foundry.applications.api.ApplicationV2 {
 			this.render();
 			return ui.notifications.warn(`Falta resolver: ${passos[pendente].titulo}. ${passos[pendente].erro(this)}`);
 		}
+		// Um clique só: o botão é redesenhado ligado enquanto as gravações acontecem.
+		if (this._salvando) return;
+		this._salvando = true;
 		const botao = this.element.querySelector("[data-concluir]");
 		if (botao) botao.disabled = true;
+		const antes = fotografar(this.actor);
+		const criados = anotarCriados(this.actor);
 		try {
 			await this.aplicar();
+			criados.parar();
 			await this.close();
 		} catch (error) {
+			criados.parar();
 			console.error(error);
-			ui.notifications.error(`Não deu para concluir: ${error.message}`);
+			let desfeito = true;
+			try {
+				await desfazer(this.actor, antes, criados);
+			} catch (erroAoDesfazer) {
+				console.error(erroAoDesfazer);
+				desfeito = false;
+			}
+			ui.notifications.error(`Não deu para concluir: ${error.message}${desfeito ? " Nada foi gravado na ficha." : " Confira a ficha: parte das mudanças pode ter ficado."}`, { permanent: true });
 			if (botao) botao.disabled = false;
+		} finally {
+			this._salvando = false;
 		}
 	}
 }

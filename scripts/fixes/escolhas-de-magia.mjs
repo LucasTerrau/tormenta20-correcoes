@@ -59,32 +59,43 @@ async function candidatas(item, regra) {
 	return lista.filter((m) => !jaTem.has(slug(m.name)) && !vistos.has(slug(m.name)) && vistos.add(slug(m.name))).sort((a, b) => (a.system?.circulo ?? 1) - (b.system?.circulo ?? 1) || a.name.localeCompare(b.name));
 }
 
+/**
+ * Pergunta as magias. Devolve a lista escolhida, "nunca" (o jogador não quer usar a escolha) ou null ("Agora não" ou
+ * janela fechada: pergunta de novo na próxima vez que o mundo abrir). No DialogV2 do v14, devolver false no botão não
+ * mantém a janela aberta: marcar opções a mais fechava a janela e a escolha virava recusa para sempre. Agora a janela
+ * volta até a escolha valer.
+ */
 async function perguntar({ titulo, texto, opcoes, max }) {
 	const tipo = max === 1 ? "radio" : "checkbox";
 	const linhas = opcoes.map((o) => `<label class="t20c-check"><input type="${tipo}" name="opcao" value="${escapar(o.valor)}"> ${escapar(o.rotulo)}${o.sub ? ` <small class="t20c-mudo">${escapar(o.sub)}</small>` : ""}</label>`).join("");
-	return foundry.applications.api.DialogV2.wait({
-		window: { title: titulo, icon: "fa-solid fa-wand-sparkles" },
-		classes: ["t20c-apagar-classe"],
-		content: `<p>${texto}</p><div class="t20c-apagar-lista">${linhas}</div>`,
-		buttons: [
-			{
-				action: "ok",
-				label: "Escolher",
-				icon: "fa-solid fa-check",
-				default: true,
-				callback: (event, botao) => {
-					const marcados = [...botao.form.querySelectorAll("input[name=opcao]:checked")].map((i) => i.value);
-					if (!marcados.length || marcados.length > max) {
-						ui.notifications.warn(`Escolha ${max === 1 ? "uma opção" : `até ${max} opções`}.`);
-						return false;
+	for (;;) {
+		const r = await foundry.applications.api.DialogV2.wait({
+			window: { title: titulo, icon: "fa-solid fa-wand-sparkles" },
+			classes: ["t20c-apagar-classe"],
+			content: `<p>${texto}</p><div class="t20c-apagar-lista">${linhas}</div>`,
+			buttons: [
+				{
+					action: "ok",
+					label: "Escolher",
+					icon: "fa-solid fa-check",
+					default: true,
+					callback: (event, botao) => {
+						const marcados = [...botao.form.querySelectorAll("input[name=opcao]:checked")].map((i) => i.value);
+						if (!marcados.length || marcados.length > max) {
+							ui.notifications.warn(`Escolha ${max === 1 ? "uma opção" : `até ${max} opções`}.`);
+							return false;
+						}
+						return marcados;
 					}
-					return marcados;
-				}
-			},
-			{ action: "depois", label: "Agora não", icon: "fa-solid fa-xmark" }
-		],
-		rejectClose: false
-	});
+				},
+				{ action: "depois", label: "Agora não", icon: "fa-solid fa-clock" },
+				{ action: "nunca", label: "Não usar", icon: "fa-solid fa-xmark" }
+			],
+			rejectClose: false
+		});
+		if (r === false) continue;
+		return Array.isArray(r) || r === "nunca" ? r : null;
+	}
 }
 
 const NOMES_DE_ESCOLA = () => Object.fromEntries(Object.entries(CONFIG.T20?.spellSchools ?? {}).map(([k, v]) => [k, game.i18n.localize(v)]));
@@ -98,6 +109,7 @@ async function escolherPara(item) {
 		if (marca.escola || marca.recusado) return;
 		const escolas = NOMES_DE_ESCOLA();
 		const r = await perguntar({ titulo: `${item.name}: escolha a escola`, texto: `${escapar(actor.name)}: o custo das magias da escola escolhida diminui em –1 PM.`, opcoes: Object.entries(escolas).map(([valor, rotulo]) => ({ valor, rotulo })), max: 1 });
+		if (r === null) return;
 		await item.setFlag(MODULE_ID, "escolhaDeMagia", Array.isArray(r) ? { escola: r[0] } : { recusado: true });
 		return;
 	}
@@ -107,6 +119,7 @@ async function escolherPara(item) {
 		const opcoes = actor.itemTypes.magia.filter((m) => !focadas.has(m.name)).map((m) => ({ valor: m.name, rotulo: m.name, sub: `${m.system?.circulo ?? 1}º círculo` }));
 		if (!opcoes.length) return;
 		const r = await perguntar({ titulo: "Foco em Magia: escolha a magia", texto: `${escapar(actor.name)}: o custo da magia escolhida diminui em –1 PM.`, opcoes, max: 1 });
+		if (r === null) return;
 		await item.setFlag(MODULE_ID, "escolhaDeMagia", Array.isArray(r) ? { magias: r } : { recusado: true });
 		return;
 	}
@@ -122,6 +135,7 @@ async function escolherPara(item) {
 		opcoes,
 		max: faltam
 	});
+	if (r === null) return;
 	if (!Array.isArray(r)) return item.setFlag(MODULE_ID, "escolhaDeMagia", { ...marca, recusadoAte: quantidade });
 	const criar = [];
 	for (const uuid of r) {
@@ -176,8 +190,10 @@ export default {
 		Hooks.once("ready", async () => {
 			for (const actor of game.actors.filter((a) => a.type === "character")) await tentar(actor);
 		});
-		Hooks.on("createItem", (item, options, userId) => {
-			if (userId !== game.userId || item.type !== "poder" || item.parent?.documentName !== "Actor") return;
+		// Todos os clientes recebem; decideAqui escolhe o jogador dono conectado (o mestre que dá o poder na ficha do
+		// jogador não decide por ele, e antes ninguém perguntava até o jogador recarregar).
+		Hooks.on("createItem", (item) => {
+			if (item.type !== "poder" || item.parent?.documentName !== "Actor") return;
 			tentar(item.parent);
 		});
 		wrap("CONFIG.Actor.documentClass.prototype.applyActiveEffects", function (wrapped, phase, ...args) {

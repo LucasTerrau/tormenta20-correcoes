@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../constants.mjs";
 import { ajustarPrincipal, companheirosDe, completarEncantos } from "../migracao/encantos-ativados.mjs";
 import { aprimoramentosAplicados } from "../magia/regras.mjs";
-import { log, warn, wrap } from "../util.mjs";
+import { log, semBotaoDeDano, warn, wrap } from "../util.mjs";
 
 /**
  * Bug: cada encanto copia um único efeito para o item, então a parte ativada dos encantos de duas partes
@@ -178,6 +178,7 @@ export default {
 	name: "Encantos com parte ativada (2 PM e afins)",
 	hint: "Acrescenta aos itens a parte ativada dos encantos: as opções de 2 PM da Congelante, Corrosiva, Elétrica, Flamejante e Tumular, as labaredas da Incandescente, o +5 contra necromancia do Abençoado e o custo do Alado; dá duração ao enredado da Congelante e ao veneno da Venenosa. Nada é gravado.",
 	init() {
+		semBotaoDeDano("Fortificação de ");
 		wrap("CONFIG.Item.documentClass.migrateData", function (wrapped, source, ...args) {
 			seguro(() => completarEncantos(source, stats));
 			return wrapped(source, ...args);

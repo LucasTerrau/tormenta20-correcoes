@@ -51,13 +51,26 @@ export default {
 			}
 			return resultado;
 		});
-		// Mudou o sentido na ficha: os tokens do ator refazem a visão.
-		Hooks.on("updateActor", (actor, mudancas) => {
-			if (!foundry.utils.hasProperty(mudancas, "system.attributes.sentidos")) return;
-			for (const token of actor.getActiveTokens()) {
+		const refazer = (actor) => {
+			for (const token of actor?.getActiveTokens?.() ?? []) {
 				token.document.reset();
 				token.initializeVisionSource?.();
 			}
+		};
+		// Mudou o sentido na ficha: os tokens do ator refazem a visão.
+		Hooks.on("updateActor", (actor, mudancas) => {
+			if (foundry.utils.hasProperty(mudancas, "system.attributes.sentidos")) refazer(actor);
 		});
+		// Sentido ganho ou perdido por efeito (visão no escuro de uma magia, de uma raça dos suplementos): o Foundry só
+		// refaz o token por efeitos que mexem no próprio token, e a visão ficava a antiga até recarregar.
+		const mexeNosSentidos = (efeito) => (efeito?.system?.changes ?? efeito?.changes ?? []).some((c) => String(c.key).includes("sentidos"));
+		const aoMudarEfeito = (efeito) => {
+			if (!mexeNosSentidos(efeito)) return;
+			const actor = efeito.parent?.documentName === "Actor" ? efeito.parent : efeito.parent?.actor;
+			if (actor) refazer(actor);
+		};
+		Hooks.on("createActiveEffect", aoMudarEfeito);
+		Hooks.on("updateActiveEffect", aoMudarEfeito);
+		Hooks.on("deleteActiveEffect", aoMudarEfeito);
 	}
 };

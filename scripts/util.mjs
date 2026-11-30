@@ -29,7 +29,10 @@ export function registrarCondicao(id, dados) {
 	if (!CONFIG.statusEffects || CONFIG.statusEffects[id]) return;
 	const nome = foundry.utils.escapeHTML?.(dados.name) ?? dados.name;
 	const link = `<a class="content-link t20c-condicao" data-t20c-condicao="${id}"><i class="fa-solid fa-circle-dot" inert></i>${nome}</a>`;
-	CONFIG.statusEffects[id] = { id, category: "", description: "", ...dados, link };
+	// A duração vai também no nível de cima: é dali que o Foundry monta o efeito pelo HUD do token (só no _source, a
+	// Cobertura leve e a Camuflagem ligadas pelo HUD nunca terminavam no fim da cena).
+	const duracao = dados.duration ?? (dados._source?.duration ? foundry.utils.deepClone(dados._source.duration) : undefined);
+	CONFIG.statusEffects[id] = { id, category: "", description: "", ...dados, ...(duracao ? { duration: duracao } : {}), link };
 	ajustarBotaoDeCondicao();
 }
 
@@ -58,6 +61,85 @@ function ajustarBotaoDeCondicao() {
 
 export function warn(...args) {
 	console.warn(`${MODULE_ID} |`, ...args);
+}
+
+/**
+ * Rolagem extra do módulo no cartão que não é dano (d10 da chance de falha, d100 da Fortificação): o sistema marca como
+ * dano toda rolagem que não seja d20 e põe nela os botões "Aplicar Dano"; um clique aplicava de 1 a 10 de dano.
+ * Tira a marca e os botões das rolagens cujo título começa com `prefixo`.
+ */
+export function semBotaoDeDano(prefixo) {
+	Hooks.on("renderChatMessageHTML", (message, html) => {
+		for (const el of html.querySelectorAll?.(".roll[data-roll-title]") ?? []) {
+			if (!el.dataset.rollTitle.startsWith(prefixo)) continue;
+			el.classList.remove("roll--dano");
+			el.querySelectorAll(".dice-btn").forEach((b) => b.remove());
+		}
+	});
+}
+
+/** Ações em andamento neste cliente (clique duplo num botão do chat roda uma vez só). */
+const travas = new Set();
+
+/**
+ * Roda `fn` se nada com a mesma chave estiver rodando neste cliente; senão não faz nada. Junto com gravar a marca de
+ * "usado" antes de aplicar o efeito, impede que um clique duplo dê o bônus, a XP ou o teste duas vezes.
+ */
+export async function travado(chave, fn) {
+	if (travas.has(chave)) return undefined;
+	travas.add(chave);
+	try {
+		return await fn();
+	} finally {
+		travas.delete(chave);
+	}
+}
+
+const filas = new Map();
+
+/**
+ * Roda `fn` depois do que já estiver na fila com a mesma chave (sem descartar): dois pedidos seguidos para o mesmo
+ * cartão (o jogador clica em dois benefícios) rodam um depois do outro, e o segundo já vê o que o primeiro gravou.
+ */
+export function naFila(chave, fn) {
+	const anterior = filas.get(chave) ?? Promise.resolve();
+	const atual = anterior.catch(() => {}).then(fn);
+	filas.set(chave, atual);
+	atual.finally(() => {
+		if (filas.get(chave) === atual) filas.delete(chave);
+	}).catch(() => {});
+	return atual;
+}
+
+const CANAL = `module.${MODULE_ID}`;
+const pedidos = new Map();
+let ouvindo = false;
+
+/**
+ * O que o mestre ativo faz quando um jogador pede pelo socket (gravar num cartão do mestre, que o jogador não pode
+ * alterar). `fn(dados, usuario)` roda só no mestre ativo; `usuario` é quem pediu.
+ */
+export function aoPedido(tipo, fn) {
+	pedidos.set(tipo, fn);
+	if (ouvindo) return;
+	ouvindo = true;
+	const ouvir = () =>
+		game.socket.on(CANAL, (dados) => {
+			const tratar = pedidos.get(dados?.tipo);
+			if (!tratar || !game.user.isActiveGM) return;
+			const usuario = game.users.get(dados.usuario);
+			if (!usuario) return;
+			Promise.resolve(tratar(dados, usuario)).catch((error) => warn(`Falha ao atender o pedido "${dados.tipo}".`, error));
+		});
+	if (game.ready) ouvir();
+	else Hooks.once("ready", ouvir);
+}
+
+/** Pede ao mestre ativo. @returns {boolean} false sem mestre conectado */
+export function pedirAoMestre(tipo, dados = {}) {
+	if (!game.users.activeGM) return false;
+	game.socket.emit(CANAL, { ...dados, tipo, usuario: game.user.id });
+	return true;
 }
 
 /** Correções que embrulham o mesmo método, na ordem de registro. */

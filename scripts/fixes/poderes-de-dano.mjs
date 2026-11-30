@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../constants.mjs";
 import { warn, wrap } from "../util.mjs";
-import { decideAqui } from "./poderes-automaticos.mjs";
+import { executaAqui } from "./poderes-automaticos.mjs";
 
 /**
  * Poderes que reagem ao dano recebido e que um efeito não representa:
@@ -68,7 +68,7 @@ export default {
 		});
 		// Fim do combate (fim da cena): zera.
 		Hooks.on("deleteCombat", (combat) => {
-			for (const c of combat.combatants ?? []) if (c.actor && decideAqui(c.actor)) zerarResiliencia(c.actor).catch(() => {});
+			for (const c of combat.combatants ?? []) if (c.actor && executaAqui(c.actor)) zerarResiliencia(c.actor).catch(() => {});
 		});
 		wrap("CONFIG.Actor.documentClass.prototype.getRollData", function (wrapped, ...args) {
 			const data = wrapped(...args);

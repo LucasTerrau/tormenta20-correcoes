@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../constants.mjs";
 import { warn } from "../util.mjs";
 import { MAGIAS_CONCEDIDAS } from "./concessoes-dados.mjs";
-import { decideAqui } from "./poderes-automaticos.mjs";
+import { executaAqui } from "./poderes-automaticos.mjs";
 
 /**
  * Poderes que dão magia ("Você aprende e pode lançar Amedrontar", "pode lançar Luz (como uma magia divina;
@@ -42,16 +42,14 @@ async function atualizarConcedidas(actor) {
 }
 
 async function conceder(actor) {
-	if (actor?.type !== "character" || !decideAqui(actor) || emAndamento.has(actor.id)) return;
+	if (actor?.type !== "character" || !executaAqui(actor) || emAndamento.has(actor.id)) return;
 	await atualizarConcedidas(actor);
 	const lista = devidas(actor);
 	if (!lista.length) return;
 	emAndamento.add(actor.id);
 	try {
 		const criar = [];
-		const porPoder = new Map();
 		for (const { poder, magia } of lista) {
-			porPoder.set(poder, [...(porPoder.get(poder) ?? []), magia.nome]);
 			if (actor.itemTypes.magia.some((i) => i.name === magia.nome) || criar.some((d) => d.name === magia.nome)) continue;
 			const doc = await fromUuid(magia.uuid);
 			if (!doc) continue;
@@ -62,6 +60,11 @@ async function conceder(actor) {
 			criar.push(dados);
 		}
 		if (criar.length) await actor.createEmbeddedDocuments("Item", criar);
+		// Marca como dada só a magia que está na ficha: se o compêndio dela não abriu (suplemento desligado), tenta de novo depois.
+		const porPoder = new Map();
+		for (const { poder, magia } of lista) {
+			if (actor.itemTypes.magia.some((i) => i.name === magia.nome)) porPoder.set(poder, [...(porPoder.get(poder) ?? []), magia.nome]);
+		}
 		for (const [poder, nomes] of porPoder) await poder.setFlag(MODULE_ID, "magiasConcedidas", [...new Set([...(poder.getFlag(MODULE_ID, "magiasConcedidas") ?? []), ...nomes])]);
 		if (criar.length) ui.notifications.info(`${actor.name} recebeu ${criar.map((d) => d.name).join(", ")} (magias concedidas por ${[...new Set(lista.filter((x) => criar.some((d) => d.name === x.magia.nome)).map((x) => x.poder.name))].join(", ")}).`);
 	} finally {
@@ -78,12 +81,14 @@ export default {
 		Hooks.once("ready", async () => {
 			for (const actor of game.actors.filter((a) => a.type === "character")) await tentar(actor);
 		});
-		Hooks.on("createItem", (item, options, userId) => {
-			if (userId !== game.userId || !["poder", "classe"].includes(item.type) || item.parent?.documentName !== "Actor") return;
+		// Todos os clientes recebem; executaAqui escolhe um (antes só quem fez a mudança tentava, e o mestre que dava o
+		// poder na ficha do jogador não podia decidir por ele: as magias só vinham quando o jogador recarregava).
+		Hooks.on("createItem", (item) => {
+			if (!["poder", "classe"].includes(item.type) || item.parent?.documentName !== "Actor") return;
 			tentar(item.parent);
 		});
-		Hooks.on("updateItem", (item, changes, options, userId) => {
-			if (userId !== game.userId || item.type !== "classe" || !foundry.utils.hasProperty(changes, "system.niveis") || item.parent?.documentName !== "Actor") return;
+		Hooks.on("updateItem", (item, changes) => {
+			if (item.type !== "classe" || !foundry.utils.hasProperty(changes, "system.niveis") || item.parent?.documentName !== "Actor") return;
 			tentar(item.parent);
 		});
 	}

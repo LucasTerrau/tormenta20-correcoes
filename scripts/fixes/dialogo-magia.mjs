@@ -37,28 +37,33 @@ function instalar() {
 			input.addEventListener("change", () => app._onInputChange(app.element));
 		}
 		// Bloqueia o envio se, por algum caminho, o estado ficar inválido.
-		for (const botao of janela.querySelectorAll("button[data-button]")) {
-			botao.addEventListener(
-				"click",
-				(event) => {
-					const estado = atualizar(app, root);
-					// Bônus que não acumulam saem antes de o sistema ler o formulário.
-					for (const linha of estado.perdedores) {
-						if (linha.input.type === "checkbox") linha.input.checked = false;
-						else linha.input.value = 0;
-					}
-					if (!estado.erro) {
-						// Os que só somam a diferença ficam reduzidos até a rolagem terminar.
-						if (estado.ajustes.length) desfazerDepois.push(aplicarAjustes(estado.ajustes));
-						return;
-					}
-					event.preventDefault();
-					event.stopImmediatePropagation();
-					ui.notifications.warn(estado.erro);
-				},
-				{ capture: true }
-			);
-		}
+		const antesDeEnviar = (event) => {
+			const estado = atualizar(app, root);
+			// Bônus que não acumulam saem antes de o sistema ler o formulário.
+			for (const linha of estado.perdedores) {
+				if (linha.input.type === "checkbox") linha.input.checked = false;
+				else linha.input.value = 0;
+			}
+			if (!estado.erro) {
+				// Os que só somam a diferença ficam reduzidos até a rolagem terminar.
+				if (estado.ajustes.length) desfazerDepois.push(aplicarAjustes(estado.ajustes));
+				return;
+			}
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			ui.notifications.warn(estado.erro);
+		};
+		for (const botao of janela.querySelectorAll("button[data-button]")) botao.addEventListener("click", antesDeEnviar, { capture: true });
+		// Enter envia o diálogo sem clicar (o Dialog V1 chama submit direto, e o botão "Usar" já abre com o foco):
+		// passava sem as regras acima, inclusive com os botões desligados pelo limite de PM.
+		janela.addEventListener(
+			"keydown",
+			(event) => {
+				if (event.key !== "Enter" || event.isComposing || event.target instanceof HTMLTextAreaElement) return;
+				antesDeEnviar(event);
+			},
+			{ capture: true }
+		);
 		atualizar(app, root);
 	});
 	// O total do sistema ignora custo 0, Truque, redução à metade e o modificador de custo:
@@ -411,7 +416,7 @@ function semPerdedoresAutomaticos(actor, alvo, lista, chamar) {
 export const limitePM = {
 	id: "limitePM",
 	name: "Limite de PM por uso (magias e poderes)",
-	hint: "Personagens não podem gastar mais PM por uso que o nível na classe que fornece a magia ou o poder; raça, origem, poderes gerais e itens usam o nível de personagem (JdA p. 224). \"A cada quatro níveis, pode gastar +1 PM…\" limita os aumentos. Magia Ilimitada, Cajado Arcano, Orbe Cristalina, Contas de Oração, Presente dos Deuses e as melhorias Canalizador/Potencializador somam no limite de magias; outros aumentos (temporários) podem ser um efeito com a chave flags.tormenta20-correcoes.limitePM.",
+	hint: "Personagens não podem gastar mais PM por uso que o nível na classe que fornece a magia ou o poder; raça, origem, poderes gerais e itens usam o nível de personagem (JdA p. 224). \"A cada quatro níveis, pode gastar +1 PM…\" limita os aumentos. Magia Ilimitada, Cajado Arcano, Orbe Cristalina, Contas de Oração, Presente dos Deuses e as melhorias Canalizador/Potencializador somam no limite de magias; outros aumentos (temporários) podem ser um efeito com a chave flags.tormenta20-correcoes.limitePM. Conta com \"Aprimoramento de 0 PM não vira Truque\" ligada: sem ela, o sistema cobra 0 PM pela magia inteira quando há um aprimoramento de 0 PM, e o limite confere um valor que não é cobrado.",
 	init() {
 		regras.limite = true;
 		instalar();

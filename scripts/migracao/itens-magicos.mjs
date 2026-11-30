@@ -4,7 +4,7 @@
  * conferindo o nome nas cópias dentro de NPCs.
  */
 import { ITENS } from "./itens-magicos-dados.mjs";
-import { mesclar, setarCaminho } from "./suplementos.mjs";
+import { remendarEfeito, setarCaminho } from "./suplementos.mjs";
 
 function contar(stats, regra) {
 	if (stats) stats[regra] = (stats[regra] ?? 0) + 1;
@@ -21,6 +21,13 @@ function entradaDo(item) {
 	return m ? (POR_ID.get(m[2]) ?? []).find((e) => e.pacote === m[1]) : null;
 }
 
+/** Correções da tabela de itens do livro que valem para este efeito (para gravar a marca junto). */
+export function remendosDosItensDoLivro(item, ef) {
+	if (!item?.type || !POR_ID.size) return [];
+	const patch = entradaDo(item)?.efeitos?.[ef?._id];
+	return patch ? [{ chave: "itm", patch }] : [];
+}
+
 /** @returns {boolean} se mudou algo */
 export function corrigirItensDoLivro(item, stats) {
 	if (!item?.type || !POR_ID.size) return false;
@@ -29,7 +36,7 @@ export function corrigirItensDoLivro(item, stats) {
 	let mudou = false;
 	for (const ef of item.effects ?? []) {
 		const patch = entrada.efeitos[ef._id];
-		if (patch && mesclar(ef, patch)) {
+		if (patch && remendarEfeito(ef, "itm", patch)) {
 			contar(stats, "item-do-livro-efeito");
 			mudou = true;
 		}

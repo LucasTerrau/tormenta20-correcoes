@@ -35,6 +35,33 @@ export function mesclar(alvo, patch) {
 	return mudou;
 }
 
+/** Assinatura curta de uma correção da tabela: muda quando a correção muda numa versão nova do módulo. */
+export function assinatura(patch) {
+	const texto = JSON.stringify(patch);
+	let h = 0;
+	for (let i = 0; i < texto.length; i++) h = (Math.imul(h, 31) + texto.charCodeAt(i)) | 0;
+	return (h >>> 0).toString(36);
+}
+
+/**
+ * Correção de efeito da tabela que respeita o que foi gravado depois dela. As correções valem na memória a cada
+ * carga; quando o efeito é gravado com a correção (o item vai do compêndio para a ficha, ou o usuário muda o efeito),
+ * ele leva a marca `remendos.<chave>`, e a partir daí o que está gravado manda: o jogador que liga "Montaria
+ * Veterano" continua com ela ligada depois de recarregar. Sem isso a tabela desligava o efeito de novo a cada F5.
+ */
+export function remendarEfeito(ef, chave, patch) {
+	if (ef?.flags?.[MODULE_ID]?.remendos?.[chave] === assinatura(patch)) return false;
+	const mudou = mesclar(ef, patch);
+	// Correção que tira o "de uso" (bônus passivo): a marca antiga do v13 também sai. Senão o migrateData do próprio
+	// efeito, que roda depois do item, via a marca e convertia o efeito de volta em opção de uso (Conforto do Aço,
+	// Escudo de Couro, Tatuagem Mística e outros 9 nunca valiam).
+	if (patch?.system?.onuse === false && ef.flags?.tormenta20?.onuse) {
+		ef.flags.tormenta20.onuse = false;
+		return true;
+	}
+	return mudou;
+}
+
 export function setarCaminho(obj, caminho, valor) {
 	const partes = caminho.split(".");
 	let atual = obj;
@@ -71,11 +98,21 @@ export function atualizarEfeitoNovo(existente, novo) {
 }
 
 /** Correções da tabela: efeitos (pelo _id, conferindo o nome e o subtipo do item) e o próprio item. */
+const entradaDoEfeito = (item, ef) => (EFEITOS[ef?._id] ?? []).find((e) => e.item === item?.name && mesmoSubtipo(e, item));
+
+/** Correções da tabela dos suplementos que valem para este efeito (para gravar a marca junto). */
+export function remendosDosSuplementos(item, ef) {
+	const entrada = entradaDoEfeito(item, ef);
+	return entrada ? [{ chave: "sup", patch: entrada.patch }] : [];
+}
+
 function aplicarTabela(item, stats) {
 	let mudou = false;
+	// Atualização parcial (só os campos mudados): nada de tabela, senão ela entra no que vai ser gravado.
+	if (!item.type) return false;
 	for (const ef of item.effects ?? []) {
-		const entrada = (EFEITOS[ef._id] ?? []).find((e) => e.item === item.name && mesmoSubtipo(e, item));
-		if (entrada && mesclar(ef, entrada.patch)) {
+		const entrada = entradaDoEfeito(item, ef);
+		if (entrada && remendarEfeito(ef, "sup", entrada.patch)) {
 			contar(stats, "suplemento-efeito");
 			mudou = true;
 		}

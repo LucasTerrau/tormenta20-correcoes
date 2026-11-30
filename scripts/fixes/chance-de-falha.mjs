@@ -1,4 +1,4 @@
-import { registrarCondicao, warn, wrap } from "../util.mjs";
+import { registrarCondicao, semBotaoDeDano, warn, wrap } from "../util.mjs";
 
 /**
  * Regra (JdA p. 244–245, Tabela 5-3 e Camuflagem): atacante cego tem 50% de chance de falha; alvo sob
@@ -78,6 +78,7 @@ export default {
 	name: "Chance de falha e invisibilidade no ataque",
 	hint: "Condições Camuflagem leve (20%) e Camuflagem total (50%) no HUD; o cartão do ataque rola a chance de falha contra cada alvo marcado (camuflagem, invisível) e do atacante cego (50%). Atacante invisível recebe +5 no ataque (JdA p. 244–245).",
 	init() {
+		semBotaoDeDano("Chance de falha");
 		wrap("CONFIG.Item.documentClass.prototype.displayCard", async function (wrapped, config = {}, ...args) {
 			try {
 				await rolarFalhas(this);

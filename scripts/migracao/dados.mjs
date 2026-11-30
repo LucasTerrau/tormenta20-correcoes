@@ -146,6 +146,14 @@ export const CONDICAO_PIOR = { abalado: "apavorado", fraco: "debilitado", frustr
 const OFICIOS = ["alfa", "alqu", "arme", "arte", "cozi", "enge"];
 const PERICIAS_QUE_FALTAM = { fraco: ["ladi"], debilitado: ["ladi"], cego: ["ladi"], frustrado: OFICIOS, esmorecido: OFICIOS };
 
+function situacoesDeCombateLigadas() {
+	try {
+		return game.settings.get(MODULE_ID, "combateTatico") !== false;
+	} catch {
+		return true;
+	}
+}
+
 /** Ajustes de condições (efeitos com status). */
 function corrigirCondicao(ef, stats) {
 	const status = ef?.statuses?.[0];
@@ -171,8 +179,9 @@ function corrigirCondicao(ef, stats) {
 	}
 	// Caído: "–5 na Defesa contra ataques corpo a corpo, +5 contra ataques à distância" (Tabela 5-3,
 	// p. 239). O –5 valia contra tudo e "rebaixava" o campo Outros da Defesa. O ataque contra alvo caído
-	// recebe o modificador certo na correção "Situações de combate".
-	if (status === "caido" && Array.isArray(ef.system.changes)) {
+	// recebe o modificador certo na correção "Situações de combate"; com ela desligada, o –5 do sistema fica (sem ele, o
+	// caído não teria penalidade nenhuma).
+	if (status === "caido" && Array.isArray(ef.system.changes) && situacoesDeCombateLigadas()) {
 		const antes = ef.system.changes.length;
 		ef.system.changes = ef.system.changes.filter((ch) => ch.key !== "system.attributes.defesa.outros");
 		if (ef.system.changes.length !== antes) {

@@ -204,7 +204,9 @@ export default {
 		wrap("CONFIG.Item.documentClass.prototype.displayCard", async function (wrapped, config = {}, ...args) {
 			let nota = null;
 			try {
-				if (config.options && temCadencia(this.actor)) nota = await processarUso(this, config.options);
+				// Só o uso de verdade (Item#roll monta options.effects): "Mostrar no chat" na ficha também chama displayCard,
+				// e uma magia de bardo mostrada no chat dava carga arcana sem ser lançada.
+				if (Array.isArray(config.options?.effects) && temCadencia(this.actor)) nota = await processarUso(this, config.options);
 				if (nota) this.system.chatFlavor = [this.system.chatFlavor, nota].filter(Boolean).join(" ");
 			} catch (error) {
 				warn("Falha ao contar as cargas.", error);
@@ -226,8 +228,9 @@ export default {
 			}
 			return resultado;
 		});
+		// combatStart só dispara em quem clicou "Começar combate" (pode ser o mestre assistente ou o outro mestre): sem a
+		// trava de mestre ativo, que descartava o Crescendo quando não era ele.
 		Hooks.on("combatStart", (combat) => {
-			if (!game.user.isActiveGM) return;
 			for (const c of combat.combatants) {
 				if (c.actor && temItem(c.actor, "crescendovitorioso")) alterarCargas(c.actor, { arcanas: 1, marciais: 1 }).catch((error) => warn("Falha no Crescendo Vitorioso.", error));
 			}

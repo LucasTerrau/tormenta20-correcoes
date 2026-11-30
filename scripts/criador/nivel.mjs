@@ -18,6 +18,12 @@ const lista = (v) => [v ?? []].flat();
 export class SubirDeNivel extends Assistente {
 	static DEFAULT_OPTIONS = { window: { title: "Subir de nível", icon: "fa-solid fa-angles-up" }, position: { width: 880, height: 720 } };
 
+	static DEPENDENTES = {
+		escolhaClasse: ["poder", "magias", "escolhas", "treina", "escolas", "concedidos", "linhagem"],
+		divindade: ["poderConcedido"],
+		escolhas: ["magias", "escolas"]
+	};
+
 	get title() {
 		return `Subir de nível: ${this.actor.name}`;
 	}
@@ -100,10 +106,19 @@ export class SubirDeNivel extends Assistente {
 		return { classes: [...new Set([this.classe?.nome, this.d?.CLASSES?.[chave]?.nome].filter(Boolean))] };
 	}
 
-	/** Caminho do Arcanista: da flag do assistente ou do efeito ligado no item do Caminho. */
+	/** Caminho do Arcanista: o escolhido neste nível (multiclasse em Arcanista), a flag do assistente ou o efeito ligado no item do Caminho. */
 	get caminho() {
+		// Entrando no Arcanista agora: vale a escolha deste nível (antes o Mago contava as magias iniciais sem o +1 dele).
+		for (const [i, h] of (this.linha ?? []).entries()) {
+			if (h.novo !== "t20cCamArcanista") continue;
+			const op = h.escolha?.[Number(this.estado.escolhas?.[`${this.prefixo}${i}`])];
+			if (op) return normalizar(op.nome);
+		}
 		const flag = this.actor.getFlag(MODULE_ID, "caminho");
 		if (flag) return flag;
+		// O sistema 1.6.7 tem os Caminhos como itens separados ("Caminho do Arcanista: Mago").
+		const doSistema = this.actor.items.find((i) => /^Caminho do Arcanista:\s*\S/.test(i.name ?? ""));
+		if (doSistema) return normalizar(doSistema.name.split(":").at(-1));
 		const ef = this.actor.items.find((i) => i.name === "Caminho do Arcanista")?.effects.find((e) => !e.disabled);
 		return ef ? normalizar(ef.name.split(":").at(-1)) : null;
 	}
@@ -195,6 +210,9 @@ export class SubirDeNivel extends Assistente {
 			const parceiro = montaria ? await adicionar(montaria) : null;
 			if (parceiro) anotarParceiro(parceiro, `${op.nome}, de ${h.nome}: parceiro veterano (mestre a partir do 11º nível).`);
 		}
+		// Feiticeiro entrando por multiclasse: a herança básica da linhagem, como na criação.
+		const linhagem = this.classe?.linhagens?.[Number(e.linhagem)];
+		if (this.caminho === "feiticeiro" && e.linhagem !== undefined && e.linhagem !== "" && linhagem?.basica?.uuid) await adicionar(linhagem.basica.uuid);
 		// Poderes podem repetir (Aumento de Atributo e afins).
 		if (e.poder) await adicionar(e.poder, true);
 		for (const uuid of Object.values(e.concedidos ?? {})) if (uuid) await adicionar(uuid, true);
@@ -254,7 +272,14 @@ const PASSO_CLASSE = {
 
 function poderesDasClasses(app, nomes) {
 	const alvo = new Set(nomes.map(slug));
-	return app.c.poderes.filter((p) => p.system?.tipo === "classe" && alvo.has(slug(p.system?.subtipo))).sort((a, b) => a.name.localeCompare(b.name));
+	const porNome = new Map();
+	for (const p of app.c.poderes) {
+		if (p.system?.tipo !== "classe" || !alvo.has(slug(p.system?.subtipo))) continue;
+		// Mesmo poder em dois pacotes (as Músicas do bardo vêm no sistema 1.6.7 e no "Itens do livro"): fica o do sistema.
+		const atual = porNome.get(p.name);
+		if (!atual || (p.pacote?.startsWith("tormenta20.") && !atual.pacote?.startsWith("tormenta20."))) porNome.set(p.name, p);
+	}
+	return [...porNome.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 const PASSO_HABILIDADES = {
@@ -353,7 +378,10 @@ const PASSO_DEVOCAO = {
 		return `${detalhe}${busca(".t20c-cartao")}<div class="t20c-cartoes t20c-cartoes-texto">${cartoes}</div>`;
 	},
 	erro(app) {
-		return app.estado.divindade && !lista(app.estado.poderConcedido).length ? "Escolha o poder concedido." : null;
+		const d = app.d?.DIVINDADES?.[app.estado.divindade];
+		// Sem o suplemento, um deus menor pode não ter poder nenhum nos compêndios: não trava o passo.
+		const disponiveis = (d?.poderes ?? []).filter((p) => p.uuid && app.c.itens.some((i) => i.uuid === p.uuid)).length;
+		return d && disponiveis && !lista(app.estado.poderConcedido).length ? "Escolha o poder concedido." : null;
 	}
 };
 

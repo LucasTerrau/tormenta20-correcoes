@@ -59,11 +59,31 @@ async function beneficios(actor, item, hoje) {
 	}
 }
 
+/**
+ * O descanso começa um dia novo: zera os pratos do dia e tira a opção da Batata que sobrou. "Hoje" vinha só do relógio
+ * do mundo, que nem o sistema nem o módulo avançam: em mesa sem calendário, todo prato depois do primeiro da campanha
+ * saía sem bônus, e a Batata nunca expirava. O relógio continua valendo para quem o avança.
+ */
+async function novoDia(actor) {
+	if (!actor?.isOwner) return;
+	if (actor.getFlag(MODULE_ID, "pratosDoDia")) await actor.update({ [`flags.${MODULE_ID}.pratosDoDia`]: null });
+	const sobras = actor.effects.filter((e) => e.getFlag(MODULE_ID, "usoUnico") && /^Batata valkariana/.test(e.name ?? "")).map((e) => e.id);
+	if (sobras.length) await actor.deleteEmbeddedDocuments("ActiveEffect", sobras);
+}
+
 export default {
 	id: "alimentacao",
 	name: "Alimentação: pratos especiais",
 	hint: "Pratos especiais fazem efeito (Gorad +2 PM temporários, Macarrão de Yuvalin +5 PV temporários, Prato do aventureiro e Sopa de peixe +1 PV/PM por nível no próximo descanso, Batata valkariana +1d6 num teste do dia) e só um vale por dia (dois com Bom de Garfo); Golem e Osteon não se beneficiam (JdA p. 162).",
 	init() {
+		// Com a correção "Descanso" ligada, ela avisa pelo gancho (o wrapper dela não chama o original); com ela
+		// desligada, este wrapper roda.
+		Hooks.on("t20cDescanso", (actor) => novoDia(actor).catch((error) => warn("Falha ao começar o dia novo dos pratos.", error)));
+		wrap("CONFIG.Actor.documentClass.prototype.descanso", async function (wrapped, ...args) {
+			const resultado = await wrapped(...args);
+			novoDia(this).catch((error) => warn("Falha ao começar o dia novo dos pratos.", error));
+			return resultado;
+		});
 		wrap("CONFIG.Item.documentClass.prototype.roll", async function (wrapped, ...args) {
 			if (!ehPrato(this) || !this.actor) return wrapped(...args);
 			const actor = this.actor;
