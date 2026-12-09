@@ -1,5 +1,6 @@
 import { MODULE_ID } from "../constants.mjs";
 import { registrarCondicao, warn, wrap } from "../util.mjs";
+import { alcanceDaArma } from "./melhorias.mjs";
 
 /**
  * Situações de combate da Tabela 5-3 e das ações (JdA p. 233–239) que o sistema não aplicava:
@@ -136,7 +137,8 @@ function modificadoresContra(item, pericia, atacante, alvo, opcoes) {
 		if (podeFlanquear && flanqueado(atacante, alvo)) mods.push(["flanqueando", 2]);
 	} else {
 		if (!opcoes.has("mirar") && !temItem(item.actor, "Disparo Preciso") && engajado(alvo, atacante)) mods.push(["alvo em corpo a corpo", -5]);
-		const alcance = ALCANCE_DA_ARMA[item.system?.alcance];
+		// Mira Telescópica sobe o alcance uma categoria (JdA p. 166).
+		const alcance = ALCANCE_DA_ARMA[game.settings.get(MODULE_ID, "melhoriasItens") ? alcanceDaArma(item) : item.system?.alcance];
 		if (item.type === "arma" && alcance && metros(atacante, alvo) > alcance + 0.01) mods.push(["além do alcance", -5]);
 	}
 	return mods;

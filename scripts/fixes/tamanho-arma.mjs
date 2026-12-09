@@ -1,5 +1,6 @@
 import { MODULE_ID } from "../constants.mjs";
 import { wrap } from "../util.mjs";
+import { tamanhoNatural } from "./tamanho-criatura.mjs";
 
 /**
  * Regra (JdA p. 106, Tamanho): criaturas Minúsculas usam armas reduzidas (um passo a menos de dano);
@@ -11,7 +12,9 @@ import { wrap } from "../util.mjs";
  * - mudar o tamanho da arma na ficha ajusta o dado de dano e os espaços dela, como se faria à mão (armas
  *   de NPC já vêm com o dano do tamanho certo, por isso nada muda sozinho);
  * - personagem com arma de outra categoria de tamanho sofre –5 no ataque (a ficha de NPC já traz o valor
- *   final do livro).
+ *   final do livro). Não vale para o ataque desarmado nem para armas naturais (são o próprio corpo), e a
+ *   arma é comparada com o tamanho natural da criatura: com Alterar Tamanho "seu equipamento se ajusta ao
+ *   novo tamanho" (p. 179), então a arma acompanha (os passos ficam em tamanho-criatura.mjs) e não há –5.
  */
 const PASSOS = { reduzida: -1, normal: 0, aumentada: 1, gigante: 2 };
 const CATEGORIA_DA_ARMA = { reduzida: 0, normal: 1, aumentada: 2, gigante: 3 };
@@ -32,8 +35,15 @@ export function darPassos(dano, passos) {
 function penalidadeDeTamanho(item) {
 	const actor = item.actor;
 	if (actor?.type !== "character" || item.type !== "arma") return 0;
+	if (item.system?.proficiencia === "natural" || /^ataque desarmado$/i.test(String(item.name ?? "").trim())) return 0;
 	const arma = CATEGORIA_DA_ARMA[item.system?.size ?? "normal"];
-	const criatura = CATEGORIA_DA_CRIATURA[actor.system?.tracos?.tamanho ?? "med"];
+	let tamanho = actor.system?.tracos?.tamanho ?? "med";
+	try {
+		tamanho = tamanhoNatural(actor);
+	} catch {
+		// sem a conta do tamanho natural, fica o efetivo
+	}
+	const criatura = CATEGORIA_DA_CRIATURA[tamanho];
 	if (arma === undefined || criatura === undefined || arma === criatura) return 0;
 	return -5;
 }

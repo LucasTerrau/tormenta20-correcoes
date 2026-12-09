@@ -107,16 +107,20 @@ async function gota(actor, rotulo) {
 
 export default {
 	init() {
-		// Mudança "custom" de tamanho com número: sobe ou desce categorias a partir do tamanho atual (Tamanho Menor).
-		Hooks.on("applyActiveEffect", (doc, change) => {
-			if (change?.key !== "system.tracos.tamanho") return;
-			const passo = Number(change.value);
-			if (!passo) return;
-			const ordem = Object.keys(CONFIG.T20?.actorSizes ?? {});
-			const i = ordem.indexOf(foundry.utils.getProperty(doc, change.key));
-			if (i < 0) return;
-			foundry.utils.setProperty(doc, change.key, ordem[Math.max(0, Math.min(ordem.length - 1, i + passo))]);
-		});
+		// A mudança "custom" de tamanho com número (Tamanho Menor sobe ou desce categorias) é tratada em
+		// fixes/tamanho-criatura.mjs, no applyChange: pelo gancho do Foundry, Colossal +1 e Minúsculo –1 viravam Médio.
+		// Com aquela correção desligada, fica o gancho (que só erra nas pontas).
+		if (!game.settings.get(MODULE_ID, "tamanhoCriatura")) {
+			Hooks.on("applyActiveEffect", (doc, change) => {
+				if (change?.key !== "system.tracos.tamanho") return;
+				const passo = Number(change.value);
+				if (!passo) return;
+				const ordem = Object.keys(CONFIG.T20?.actorSizes ?? {});
+				const i = ordem.indexOf(foundry.utils.getProperty(doc, change.key));
+				if (i < 0) return;
+				foundry.utils.setProperty(doc, change.key, ordem[Math.max(0, Math.min(ordem.length - 1, i + passo))]);
+			});
+		}
 		const depoisDoTeste = (actor, atributo, rotulo, resultado) => {
 			if (resultado && atributo === "des" && opcional("idades") && executaAqui(actor) && temIdade(actor, "gota")) gota(actor, rotulo).catch((error) => warn("Falha na Gota.", error));
 			return resultado;

@@ -22,7 +22,7 @@ https://github.com/LucasTerrau/tormenta20-correcoes/releases/latest/download/mod
 
 As atualizações chegam pelo próprio Foundry.
 
-## Correções (86)
+## Correções (89)
 
 - 0 PV e morte
 - Acúmulo de bônus pela regra do livro
@@ -88,6 +88,8 @@ As atualizações chegam pelo próprio Foundry.
 - Magias: pré-requisito e teto de círculo dos aprimoramentos
 - Magias: Truque não combina com outros aprimoramentos
 - Magimarcialista: cargas arcanas e marciais
+- Melhorias e materiais: preço, espaço e efeitos
+- Melhorias: limites e pré-requisitos
 - Menu do chat: aplicar dano, cura e mana
 - Novo personagem
 - Penalidade de armadura: reduções reduzem
@@ -105,6 +107,7 @@ As atualizações chegam pelo próprio Foundry.
 - Situações de combate (caído, flanquear, distância, investida, cobertura)
 - Sustentadas: pagar a cada turno, uma magia por vez
 - Tamanho da arma
+- Tamanho da criatura
 - Tesouro: Tabela 8-1, tabelas do JdA e itens dos suplementos
 - Tipos de criatura: imunidades e cura
 - Visão pelos sentidos da ficha

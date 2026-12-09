@@ -14,6 +14,8 @@ import ataqueDePoder from "./ataque-de-poder.mjs";
 import duracaoCondicoes from "./duracao-condicoes.mjs";
 import cdPersonagem from "./cd-personagem.mjs";
 import tamanhoArma from "./tamanho-arma.mjs";
+import tamanhoCriatura from "./tamanho-criatura.mjs";
+import melhoriasItens, { limitesMelhorias } from "./melhorias.mjs";
 import chanceDeFalha from "./chance-de-falha.mjs";
 import poderesAutomaticos from "./poderes-automaticos.mjs";
 import { bonusDeUso, circuloMinimo, limitePM, truqueExclusivo } from "./dialogo-magia.mjs";
@@ -118,6 +120,9 @@ export const FIXES = [
 	duracaoCondicoes,
 	cdPersonagem,
 	tamanhoArma,
+	tamanhoCriatura,
+	melhoriasItens,
+	limitesMelhorias,
 	chanceDeFalha,
 	poderesAutomaticos,
 	cdNpc,
