@@ -335,6 +335,63 @@ const PROMESSAS = {
 	// O efeito já dava o voo e os atributos; faltava o tamanho Grande.
 	tZrRwdPu1KEYcBW5: { nome: "Apoteose do Terceiro", acrescentar: { "9JvB7zpTby02XTEj": [mudanca("system.tracos.tamanho", "override", "gra")] } },
 
+	/* ---------------- Tamanho ---------------- */
+	// O texto muda o tamanho e o efeito só trazia os atributos (varredura de 09/12/2026). "custom" com número sobe ou desce
+	// categorias por cima da raça (fixes/tamanho-criatura.mjs); a categoria escrita com "override" é a da forma.
+	// Forma Selvagem (JdA, druida): a Forma Veloz não muda o tamanho.
+	vfR7gweTOfgnna8G: { nome: "Forma Selvagem", acrescentar: { yzkj1cCAxfXp37cN: [mudanca("system.tracos.tamanho", "override", "peq")] } },
+	zSJu72QRtptlg4jx: {
+		nome: "Forma Selvagem Aprimorada",
+		acrescentar: {
+			"8gHCIqbA6YxxQRNB": [mudanca("system.tracos.tamanho", "override", "gra")], // Ágil
+			ZRO5UKzSqjS0wwoK: [mudanca("system.tracos.tamanho", "override", "gra")], // Feroz
+			AwQ59unmhDZEasB3: [mudanca("system.tracos.tamanho", "override", "gra")], // Resistente
+			GgdcHArVfMmQL6Qs: [mudanca("system.tracos.tamanho", "override", "min")] // Sorrateira
+		}
+	},
+	YIGCiUvEGskBIfGd: {
+		nome: "Forma Selvagem Superior",
+		acrescentar: {
+			JVW8jYQMJQD5dgzc: [mudanca("system.tracos.tamanho", "override", "gra")], // Ágil
+			laxHG7JHzTqwlb7R: [mudanca("system.tracos.tamanho", "override", "eno")], // Feroz
+			NCSmyOhkcjmcgTvT: [mudanca("system.tracos.tamanho", "override", "eno")], // Resistente
+			T97ebzOuIkAht5Om: [mudanca("system.tracos.tamanho", "override", "min")] // Sorrateira
+		}
+	},
+	// Potência Divina (JdA, divina 3): sobe uma categoria de tamanho, e o equipamento acompanha.
+	MbArAZo487Yb3hdl: { nome: "Potência Divina", acrescentar: { CYW1kpakzd0nMIx8: [mudanca("system.tracos.tamanho", "custom", "1")] } },
+	// Crescimento Feérico (HdA, duende e sílfide): uma categoria até Grande (1 PM) ou duas até Enorme (3 PM, veterano).
+	// O teto vai numa marca do efeito, que o fix de tamanho lê.
+	...Object.fromEntries(
+		[
+			["Pu9M1v0ylxvdDkyf", "Crescimento Feérico (Duende)"],
+			["5oFWCuFhF7z4432w", "Crescimento Feérico (Sílfide)"]
+		].map(([id, nome]) => [
+			id,
+			{
+				nome,
+				efeitos: {
+					fzeJCDbXCpYTc3Hg: { flags: { [MODULE_ID]: { tamanhoMaximo: "gra" } } },
+					VSWoarnLKKn38CMb: { flags: { [MODULE_ID]: { tamanhoMaximo: "eno" } } }
+				},
+				acrescentar: {
+					fzeJCDbXCpYTc3Hg: [mudanca("system.tracos.tamanho", "custom", "1")],
+					VSWoarnLKKn38CMb: [mudanca("system.tracos.tamanho", "custom", "2")]
+				}
+			}
+		])
+	),
+	// Fúria dos Gigantes (HdA, distinção Gigante Furioso): a opção de uso "Aumenta tamanho em 1 passo" (2 PM, uma vez por
+	// categoria) só dava a Força. O sistema só soma uma opção que "aumenta" ao efeito do cartão quando ele já tem a mesma
+	// chave: o efeito do cartão ganha o tamanho em 0 (não muda nada), e cada vez marcada na janela soma +1.
+	"6C4MUGnDD1BaxNpT": {
+		nome: "Fúria dos Gigantes",
+		acrescentar: {
+			JD26ag0xPD3PFBSH: [mudanca("system.tracos.tamanho", "custom", "1")],
+			xCBpuuYcm5Ig1PSF: [mudanca("system.tracos.tamanho", "custom", "0")]
+		}
+	},
+
 	/* ---------------- PM ---------------- */
 	// "Esta herança conta como um poder da Tormenta": o +1 é ela mesma, que não tem a marca de poder da Tormenta.
 	B7NtJu97UJyyN0xi: { nome: "Linhagem Rubra Superior", novos: [passivo(id("B7NtJu97UJyyN0xi", 0), "Linhagem Rubra Superior (+4 PM por poder da Tormenta)", [mudanca("system.attributes.pm.bonus.total", "add", "4*(@Tormenta+1)")])] },

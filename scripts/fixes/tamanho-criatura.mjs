@@ -40,6 +40,25 @@ export function aplicarMudancaDeTamanho(atual, change) {
 	return ORDEM[Math.max(0, Math.min(ORDEM.length - 1, i + passo))];
 }
 
+/**
+ * Soma passos de tamanho a partir de "atual". Com teto (Crescimento Feérico: "máximo Grande"), a subida para no teto,
+ * e quem já passou dele não encolhe.
+ */
+export function somarPassos(atual, passos, teto = null) {
+	const novo = aplicarMudancaDeTamanho(atual, { value: String(passos) });
+	if (!teto || !(passos > 0) || !ORDEM.includes(teto)) return novo;
+	const max = ORDEM.indexOf(teto);
+	return ORDEM.indexOf(novo) > max ? ORDEM[Math.max(ORDEM.indexOf(atual), max)] : novo;
+}
+
+/** Teto gravado no efeito que traz o passo (marca tamanhoMaximo, posta pela tabela de promessas). */
+const tetoDoEfeito = (efeito) => {
+	const teto = efeito?.flags?.[MODULE_ID]?.tamanhoMaximo;
+	return ORDEM.includes(teto) ? teto : null;
+};
+/** O menor dos dois tetos (null = sem teto). */
+const menorTeto = (a, b) => (!a ? b : !b ? a : ORDEM.indexOf(a) <= ORDEM.indexOf(b) ? a : b);
+
 function efeitosAplicados(actor) {
 	const lista = actor?.appliedEffects ?? [...(actor?.allApplicableEffects?.() ?? [])].filter((e) => e.active);
 	return lista.filter((e) => !e.disabled && mexeNoTamanho(e));
@@ -56,12 +75,14 @@ export function tamanhoNatural(actor) {
 	let t = actor._source?.system?.tracos?.tamanho ?? "med";
 	const mudancas = efeitos
 		.filter((e) => !e.isTemporary)
-		.flatMap((e) => mudancasDe(e).filter((c) => c.key === CAMPO_TAMANHO))
-		.sort((a, b) => (Number(a.priority) || 0) - (Number(b.priority) || 0));
+		.flatMap((e) => mudancasDe(e).filter((c) => c.key === CAMPO_TAMANHO).map((c) => ({ c, teto: tetoDoEfeito(e) })))
+		.sort((a, b) => (Number(a.c.priority) || 0) - (Number(b.c.priority) || 0));
 	// Como na preparação: categorias (raça, poder) primeiro, os passos (+1, -1) por cima.
-	for (const c of mudancas.filter((c) => !ehPasso(c))) t = aplicarMudancaDeTamanho(t, c);
-	for (const c of mudancas.filter(ehPasso)) t = aplicarMudancaDeTamanho(t, c);
-	return t;
+	for (const { c } of mudancas.filter(({ c }) => !ehPasso(c))) t = aplicarMudancaDeTamanho(t, c);
+	const passos = mudancas.filter(({ c }) => ehPasso(c));
+	if (!passos.length) return t;
+	const total = passos.reduce((n, { c }) => n + Number(String(c.value).trim()), 0);
+	return somarPassos(t, total, passos.reduce((teto, p) => menorTeto(teto, p.teto), null));
 }
 
 /** Mudança que sobe ou desce categorias (número), em vez de dizer a categoria. */
@@ -195,15 +216,16 @@ export default {
 			const pendentes = targetDoc._t20cPassosTamanho;
 			if (pendentes && opcoes.modifyTarget !== false && ehPasso(change)) {
 				pendentes.passos += Number(String(change.value).trim());
+				pendentes.teto = menorTeto(pendentes.teto, tetoDoEfeito(change.effect));
 				return {};
 			}
 			const atual = foundry.utils.getProperty(targetDoc, CAMPO_TAMANHO) ?? "med";
-			const novo = aplicarMudancaDeTamanho(atual, change);
+			const novo = ehPasso(change) ? somarPassos(atual, Number(String(change.value).trim()), tetoDoEfeito(change.effect)) : aplicarMudancaDeTamanho(atual, change);
 			if (opcoes.modifyTarget !== false) foundry.utils.setProperty(targetDoc, CAMPO_TAMANHO, novo);
 			return { [CAMPO_TAMANHO]: novo };
 		});
 		wrap("CONFIG.Actor.documentClass.prototype.applyActiveEffects", function (wrapped, phase, ...args) {
-			const pendentes = { passos: 0 };
+			const pendentes = { passos: 0, teto: null };
 			this._t20cPassosTamanho = pendentes;
 			try {
 				return wrapped(phase, ...args);
@@ -212,7 +234,7 @@ export default {
 				if (pendentes.passos) {
 					try {
 						const atual = foundry.utils.getProperty(this, CAMPO_TAMANHO) ?? "med";
-						const novo = aplicarMudancaDeTamanho(atual, { value: String(pendentes.passos) });
+						const novo = somarPassos(atual, pendentes.passos, pendentes.teto);
 						foundry.utils.setProperty(this, CAMPO_TAMANHO, novo);
 						foundry.utils.setProperty(this.overrides, CAMPO_TAMANHO, novo);
 					} catch (error) {
