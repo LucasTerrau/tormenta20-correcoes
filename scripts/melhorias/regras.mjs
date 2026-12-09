@@ -12,6 +12,10 @@
  * - Até três encantos. Energética e Magnífica exigem Formidável, Lancinante exige Dilacerante, Guardião exige
  *   Defensor; esses quatro contam como dois, com o pré-requisito incluído.
  * - Itens mágicos específicos não recebem encantos.
+ * - Outros livros: Heróis de Arton (melhorias p. 239–240, encantos p. 256–262), Ameaças de Arton (melhorias e
+ *   materiais p. 399–401), Deuses de Arton (melhorias p. 54), couro de dragão (JdA p. 312) e metal arco-íris (Fim
+ *   dos Tempos p. 70). Os encantos com pré-requisito desses livros contam um cada, com o pré-requisito à parte.
+ *   Materiais raros não se compram: o item exige peças (uma; três em armadura pesada).
  * - Preço: Tabela 3-7 pelo total de melhorias, Tabela 3-9 pelo material, Tabela 8-7 pelos encantos.
  * - CD de fabricação: +5 por melhoria, +10/15/20 por encantos.
  */
@@ -22,7 +26,14 @@ export const ENCANTO_CD = [0, 10, 15, 20];
 export const MAX_MELHORIAS = 4;
 export const MAX_ENCANTOS = 3;
 
-/** Preço adicional dos materiais (Tabela 3-9; casco de monstro, lanajuste e prata: Ameaças de Arton). */
+/** Peças de material raro: uma para arma, armadura leve, escudo e esotérico; três para armadura pesada. */
+const PECAS = { arma: 1, armaduraLeve: 1, armaduraPesada: 3, escudo: 1, esoterico: 1 };
+
+/**
+ * Preço adicional dos materiais (Tabela 3-9; casco de monstro, lanajuste e prata: Ameaças de Arton p. 400). Os raros
+ * (couro de dragão, JdA p. 312; os de Ameaças de Arton p. 399–401; metal arco-íris, Fim dos Tempos p. 70) não têm
+ * preço: o item exige peças do material, tiradas da criatura.
+ */
 export const MATERIAIS = {
 	"aco-rubi": { arma: 6000, armaduraLeve: 3000, armaduraPesada: 6000, escudo: 3000, esoterico: 6000 },
 	adamante: { arma: 3000, armaduraLeve: 6000, armaduraPesada: 18000, escudo: 6000, esoterico: 3000 },
@@ -32,7 +43,14 @@ export const MATERIAIS = {
 	mitral: { arma: 1500, armaduraLeve: 1500, armaduraPesada: 12000, escudo: 1500, esoterico: 3000 },
 	"casco de monstro": { arma: 750, armaduraLeve: 750, armaduraPesada: 6000, escudo: 750, esoterico: 6000 },
 	lanajuste: { arma: 600, armaduraLeve: 1500, armaduraPesada: 3000, escudo: 1500, esoterico: 3000 },
-	prata: { arma: 600, armaduraLeve: 1500, armaduraPesada: 3000, escudo: 1500, esoterico: 400 }
+	prata: { arma: 600, armaduraLeve: 1500, armaduraPesada: 3000, escudo: 1500, esoterico: 400 },
+	"couro de dragao": { raro: true, pecas: PECAS },
+	"couraca de kaiju": { raro: true, pecas: PECAS },
+	"couro de bulette": { raro: true, pecas: PECAS },
+	"cristal de sol": { raro: true, pecas: { ...PECAS, armaduraPesada: 1 } },
+	"pena de kraken": { raro: true, pecas: PECAS },
+	"quitina razza": { raro: true, pecas: PECAS },
+	"metal arco-iris": { raro: true }
 };
 
 /** Melhoria que só marca "tem material especial"; o material escolhido já faz esse papel. */
@@ -47,12 +65,43 @@ export const DOIS_ENCANTOS = {
 };
 const NOME_DO_REQUISITO = { formidavel: "Formidável", dilacerante: "Dilacerante", defensor: "Defensor" };
 
-/** Melhorias que exigem outra. */
+/** Melhorias que exigem outra (basta uma das chaves). */
 export const PRE_REQUISITOS = {
-	pungente: ["certeira", "Certeira"],
-	atroz: ["cruel", "Cruel"],
-	"sob medida": ["ajustada", "Ajustada"]
+	pungente: [["certeira"], "Certeira"],
+	atroz: [["cruel"], "Cruel"],
+	"sob medida": [["ajustada"], "Ajustada"],
+	penetrante: [["cruel"], "Cruel"],
+	farpada: [["cruel"], "Cruel"],
+	balistico: [["reforcada"], "Reforçada"],
+	deslumbrante: [["banhado a ouro", "cravejado de gemas"], "Banhado a Ouro ou Cravejado de Gemas"],
+	potencializador: [["canalizador"], "Canalizador"],
+	devotado: [["inscrito"], "Inscrito"]
 };
+
+/** Pares que não podem estar juntos no mesmo item. */
+const INCOMPATIVEIS = [
+	["melhorias", "precisa", "macica", "não pode ser precisa e maciça"],
+	["melhorias", "reforcada", "delicada", "não pode ser reforçada e delicada"],
+	["melhorias", "brasonado", "discreto", "não pode ser brasonado e discreto"],
+	["encantos", "khalmyrita", "nimbico", "não pode ser khalmyrita e nímbico"],
+	["encantos", "pulverizante", "contido", "não pode ser pulverizante e contido"]
+];
+
+/** Encantos de Heróis de Arton que exigem outro (contam um cada, com o pré-requisito à parte). */
+export const ENCANTO_REQUISITOS = {
+	cronal: ["formidavel", "Formidável"],
+	manafaga: ["formidavel", "Formidável"],
+	reflexiva: ["cristalina", "Cristalina"],
+	sepulcral: ["tumular", "Tumular"],
+	anulador: ["abascanto", "Abascanto"],
+	estigio: ["abencoado", "Abençoado"]
+};
+
+/** Encantos de esotérico que exigem outro encanto qualquer no item. */
+const OUTRO_ENCANTO = new Set(["implacavel", "majestoso", "pulverizante"]);
+
+const corpoACorpo = (ctx) => /^corpo/.test(ctx?.proposito ?? "");
+const temDano = (ctx, ...tipos) => !ctx?.danos?.length || tipos.some((t) => ctx.danos.includes(t));
 
 export const normal = (t) =>
 	String(t ?? "")
@@ -71,6 +120,9 @@ export const normal = (t) =>
  * @property {string} [proposito]     system.proposito da arma (corpo, disparo, arremesso)
  * @property {string} [nome]
  * @property {boolean} [especifico]   item mágico específico
+ * @property {string[]} [danos]       tipos de dano da arma (corte, impacto…); vazio quando não se sabe
+ * @property {string} [proficiencia]  system.proficiencia da arma (fogo para armas de fogo)
+ * @property {boolean} [fabricando]   o item está sendo fabricado (Usado não se fabrica)
  */
 
 export const aprimoramento = (nome, uuid) => ({ nome, chave: normal(nome), uuid });
@@ -129,25 +181,49 @@ export function problemas(ctx, u) {
 	if (n > MAX_MELHORIAS) erros.push(`no máximo quatro melhorias (o material conta como uma); ficaria com ${n}`);
 	if (u.materiais.filter((m) => m.chave !== "prata").length > 1) erros.push("só um material especial por item");
 	const tem = (c) => temChave(u.melhorias, c);
-	for (const [chave, [requisito, nome]] of Object.entries(PRE_REQUISITOS)) {
-		if (tem(chave)) {
-			if (!tem(requisito)) erros.push(`${u.melhorias.find((m) => m.chave === chave).nome} exige ${nome}`);
-		}
+	for (const [chave, [requisitos, nome]] of Object.entries(PRE_REQUISITOS)) {
+		if (tem(chave) && !requisitos.some(tem))
+			erros.push(`${u.melhorias.find((m) => m.chave === chave).nome} exige ${nome}`);
 	}
 	if (tem("harmonizada") && n < 2) erros.push("Harmonizada exige outra melhoria");
-	if (tem("precisa") && tem("macica")) erros.push("não pode ser precisa e maciça");
-	if (tem("reforcada") && tem("delicada")) erros.push("não pode ser reforçada e delicada");
+	for (const [lista, a, b, motivo] of INCOMPATIVEIS) {
+		if (temChave(u[lista], a) && temChave(u[lista], b)) erros.push(motivo);
+	}
 	if ((tem("delicada") || tem("selada")) && ctx?.tipo === "equipamento" && ctx.subtipo !== "pesada")
 		erros.push("Delicada e Selada só em armadura pesada");
 	if (tem("mira telescopica") && ctx?.tipo === "arma" && (ctx.proposito !== "disparo" || /funda/i.test(ctx.nome ?? "")))
 		erros.push("Mira Telescópica só em arma de disparo (exceto fundas)");
+	if (tem("guarda") && !(ctx?.tipo === "arma" && corpoACorpo(ctx))) erros.push("Guarda só em arma corpo a corpo");
+	if (tem("farpada") && ctx?.tipo === "arma" && !temDano(ctx, "corte", "perfuracao"))
+		erros.push("Farpada só em arma de corte ou perfuração");
+	if (
+		tem("pressurizada")
+		&& ctx?.tipo === "arma"
+		&& ctx.proficiencia !== "fogo"
+		&& !(corpoACorpo(ctx) && temDano(ctx, "impacto"))
+	)
+		erros.push("Pressurizada só em arma corpo a corpo de impacto ou arma de fogo");
+	for (const [chave, nome] of [
+		["fosforo", "Fósforo"],
+		["incendiaria", "Incendiária"]
+	]) {
+		if (tem(chave) && ctx?.tipo && ctx.tipo !== "consumivel") erros.push(`${nome} só em munição`);
+	}
+	if (tem("usado") && ctx?.fabricando) erros.push("Usado não se fabrica, só vem em item comprado de segunda mão");
+	if (temChave(u.materiais, "cristal de sol") && ctx?.tipo === "arma" && !temDano(ctx, "corte", "perfuracao"))
+		erros.push("Cristal de Sol só em arma de corte ou perfuração");
 	const ne = contarEncantos(u);
 	if (u.encantos.length && ctx?.especifico) erros.push("itens específicos não recebem encantos");
 	if (ne > MAX_ENCANTOS) erros.push(`no máximo três encantos; ficaria com ${ne}`);
 	for (const e of u.encantos) {
 		const requisito = DOIS_ENCANTOS[e.chave];
 		if (requisito && !temChave(u.encantos, requisito)) erros.push(`${e.nome} exige ${NOME_DO_REQUISITO[requisito]}`);
+		const outro = ENCANTO_REQUISITOS[e.chave];
+		if (outro && !temChave(u.encantos, outro[0])) erros.push(`${e.nome} exige ${outro[1]}`);
+		if (OUTRO_ENCANTO.has(e.chave) && u.encantos.length < 2) erros.push(`${e.nome} exige outro encanto`);
 	}
+	if (temChave(u.encantos, "crescente") && ctx?.tipo === "arma" && !corpoACorpo(ctx))
+		erros.push("Crescente só em arma corpo a corpo");
 	return erros;
 }
 
@@ -199,7 +275,8 @@ export function opcoesDaVaga(ctx, u, categoria, indice, catalogo) {
 }
 
 /**
- * Tira o que perdeu o pré-requisito (Pungente sem Certeira, Energética sem Formidável, Harmonizada sozinha).
+ * Tira o que perdeu o pré-requisito (Pungente sem Certeira, Energética sem Formidável, Harmonizada sozinha,
+ * Majestoso sem outro encanto).
  * @returns {{escolhas: Escolhas, removidos: string[]}}
  */
 export function podarDependentes(u) {
@@ -210,12 +287,13 @@ export function podarDependentes(u) {
 		const fora = (lista, a) => {
 			if (lista === "melhorias") {
 				const req = PRE_REQUISITOS[a.chave];
-				if (req && !tem("melhorias", req[0])) return true;
+				if (req && !req[0].some((c) => tem("melhorias", c))) return true;
 				if (a.chave === "harmonizada" && contarMelhorias(atual) < 2) return true;
 			}
 			if (lista === "encantos") {
-				const req = DOIS_ENCANTOS[a.chave];
+				const req = DOIS_ENCANTOS[a.chave] ?? ENCANTO_REQUISITOS[a.chave]?.[0];
 				if (req && !tem("encantos", req)) return true;
+				if (OUTRO_ENCANTO.has(a.chave) && atual.encantos.length < 2) return true;
 			}
 			return false;
 		};
@@ -242,6 +320,17 @@ export function precoDosAprimoramentos(ctx, u) {
 	const material = u.materiais.reduce((s, m) => s + (MATERIAIS[m.chave]?.[classe] ?? 0), 0);
 	const encantos = ctx?.especifico ? 0 : ENCANTO_PRECO[Math.min(MAX_ENCANTOS, contarEncantos(u))];
 	return { melhorias, material, encantos, total: melhorias + material + encantos };
+}
+
+/**
+ * Peças que os materiais raros do item exigem (eles não têm preço).
+ * @returns {{nome: string, pecas: number|null}[]}   pecas null: o livro não diz quantas
+ */
+export function pecasDosMateriais(ctx, u) {
+	const classe = classeDoItem(ctx);
+	return u.materiais
+		.filter((m) => MATERIAIS[m.chave]?.raro)
+		.map((m) => ({ nome: m.nome, pecas: MATERIAIS[m.chave].pecas?.[classe] ?? null }));
 }
 
 /** Quanto os aprimoramentos somam à CD de fabricação. */

@@ -129,12 +129,14 @@ function itemDeOrigem(effect) {
  * @returns {{fonte: string, chave: string, item: Item|null}|null}  null = efeito fora da regra
  */
 export function fonteDoEfeito(effect) {
-	const escolhida = effect.getFlag(MODULE_ID, "fonte") || "";
+	// No fork do sistema, a fonte e a origem ficam em flags.tormenta20 (o sistema faz o acúmulo).
+	const marca = (chave) => effect.getFlag(MODULE_ID, chave) ?? effect.flags?.tormenta20?.[chave];
+	const escolhida = marca("fonte") || "";
 	if (escolhida === "sempre") return null;
 	// Condições têm regra própria (o sistema já não deixa a mesma condição acumular).
 	if (effect.statuses?.size) return null;
 
-	const marcada = effect.getFlag(MODULE_ID, "origem");
+	const marcada = marca("origem");
 	const item = itemDeOrigem(effect);
 	// Marcas antigas diziam "magia" para Arma Mágica e afins: o texto do item manda.
 	const fonte = escolhida || (contaComoEncanto(item) ? "encanto" : marcada?.fonte) || fonteDoItem(item);
@@ -143,6 +145,6 @@ export function fonteDoEfeito(effect) {
 	if (item?.documentName === "Item" && podeRepetir(item)) chave += `#${item.id}`;
 	// Outra parte da mesma habilidade (Tanga de Peles: Constituição sem armadura e +1 por nível): soma com as
 	// outras partes do item em vez de disputar com elas.
-	if (effect.getFlag(MODULE_ID, "parteDaHabilidade")) chave += `#${effect.id}`;
+	if (marca("parteDaHabilidade")) chave += `#${effect.id}`;
 	return { fonte, chave, item };
 }

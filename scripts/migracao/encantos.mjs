@@ -213,6 +213,8 @@ export function corrigirEncanto(ef, stats) {
  *   soma (margem − 21) ao número, antes da Precisa.
  * - Adamante e Gelo Eterno (armadura, p. 166): leve e escudo, 2/5; pesada, 5/10. O efeito somava os
  *   dois. Gelo Eterno é redução de fogo, não de frio.
+ * - Materiais do compêndio de aprimoramentos do módulo que mudam em armadura pesada (Lanajuste, Quitina Razza…):
+ *   o efeito traz as mudanças da pesada no flag `pesada`, que entram no lugar das da leve.
  */
 export function corrigirEncantosDoItem(item, stats) {
 	let mudou = false;
@@ -231,6 +233,14 @@ export function corrigirEncantosDoItem(item, stats) {
 		}
 		if (item.type !== "equipamento" || upgrade.type !== "material") continue;
 		const pesada = item.system?.tipo === "pesada";
+		const daPesada = ef.flags?.["tormenta20-correcoes"]?.pesada;
+		const assinatura = (lista) => (lista ?? []).map((c) => `${c.key}=${c.value}`).join("|");
+		if (pesada && Array.isArray(daPesada) && assinatura(ef.system.changes) !== assinatura(daPesada)) {
+			ef.system.changes = structuredClone(daPesada);
+			contar(stats, `encanto-${ef.name}`);
+			mudou = true;
+			continue;
+		}
 		const regras = { Adamante: ["system.tracos.resistencias.dano.bonus", [2, 5]], "Gelo Eterno": ["system.tracos.resistencias.frio.bonus", [5, 10]] };
 		const regra = regras[ef.name];
 		if (!regra) continue;

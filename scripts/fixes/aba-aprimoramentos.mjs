@@ -7,6 +7,7 @@ import {
 	MARCADOR_MATERIAL,
 	MAX_ENCANTOS,
 	MAX_MELHORIAS,
+	normal,
 	opcoesDaVaga,
 	pesoDoEncanto,
 	podarDependentes,
@@ -106,8 +107,14 @@ export function prepararAprimoramentos(item) {
 	const nEncantos = contarEncantos(u);
 	const comMarcador = u.melhorias.some((m) => m.chave === MARCADOR_MATERIAL);
 
-	const materiais = temMaterial ? vagas("material", u.materiais, 1, () => "Material especial", nMelhorias < MAX_MELHORIAS) : [];
-	const vagasDeMelhoria = MAX_MELHORIAS - (u.materiais.length ? 1 : 0) + (u.materiais.length && comMarcador ? 1 : 0);
+	// Prata é revestimento e combina com outro material (Ameaças de Arton p. 400): com um material já posto, abre uma
+	// segunda vaga se o item aceita prata.
+	const aceitaPrata = catalogo("material").some((m) => normal(m.nome) === "prata");
+	const totalDeMateriais = u.materiais.length && aceitaPrata ? 2 : 1;
+	const materiais = temMaterial
+		? vagas("material", u.materiais, totalDeMateriais, (i) => (i ? "Segundo material (prata)" : "Material especial"), nMelhorias < MAX_MELHORIAS)
+		: [];
+	const vagasDeMelhoria = MAX_MELHORIAS - u.materiais.length + (u.materiais.length && comMarcador ? 1 : 0);
 	const melhorias = vagas("improvement", u.melhorias, vagasDeMelhoria, (i) => `Melhoria ${i + 1}`, nMelhorias < MAX_MELHORIAS);
 	const encantos = temEncantos
 		? vagas("enchantment", u.encantos, MAX_ENCANTOS, (i) => `Encanto ${i + 1}`, nEncantos < MAX_ENCANTOS && !ctx.especifico)

@@ -1,7 +1,8 @@
 import { MODULE_ID } from "../constants.mjs";
 import { TABELAS } from "../migracao/tesouro-dados.mjs";
 import { warn, wrap } from "../util.mjs";
-import { ENCANTO_CD, ENCANTO_PRECO, MELHORIA_PRECO, contarEncantos, contarMelhorias, precoDoMaterial, precoSemMelhorias, upgradesDoItem } from "./melhorias.mjs";
+import { aprimoramento, MAX_ENCANTOS, MAX_MELHORIAS, opcoesDaVaga, pecasDosMateriais, problemas, tiposDoItem } from "../melhorias/regras.mjs";
+import { ENCANTO_CD, ENCANTO_PRECO, MELHORIA_PRECO, contarEncantos, contarMelhorias, contextoDoItem, precoDoMaterial, precoSemMelhorias, upgradesDoItem } from "./melhorias.mjs";
 
 /**
  * Fabricação (JdA p. 121–122, 164–167, 333–334, 341):
@@ -25,7 +26,8 @@ import { ENCANTO_CD, ENCANTO_PRECO, MELHORIA_PRECO, contarEncantos, contarMelhor
  * da Casa, Virtude do Forjador, Engenhoso, Artesão Criativo, instrumentos de ofício). O livro não diz o que
  * acontece na falha (fora "falhar por 5 estraga o item" ao acrescentar melhoria): a matéria-prima só é
  * cobrada no sucesso, e o mestre decide.
- * Acrescentar melhorias a um item que já existe (p. 167, "Fabricando itens superiores"): paga 1/3 da diferença
+ * Acrescentar melhorias a um item que já existe (p. 167, "Fabricando itens superiores"): escolhe na própria janela
+ * o material, a melhoria ou o encanto (com o que o livro não deixa desabilitado, como na aba Aprimoramentos), paga 1/3 da diferença
  * de preço para o novo número de melhorias, testa contra a CD desse número e, se falhar por 5 ou mais, estraga
  * o item. Itens encantados "funcionam como itens superiores" (p. 334): o mesmo vale para acrescentar encantos.
  * A conta parte do preço sem melhorias (o preço do item acompanha as melhorias, em melhorias.mjs), conta os
@@ -120,6 +122,7 @@ function calcular(item, actor, op) {
 			notas.push("melhorias a 1/4 do preço");
 		}
 		const precoMaterial = precoDoMaterial(upgradesDoItem(item), b.classe);
+		notas.push(...notasDasPecas(contextoDoItem(item), upgradesDoItem(item)));
 		const ne = Math.min(3, b.nEncantos);
 		preco = precoBase + precoMelhorias + precoMaterial + ENCANTO_PRECO[ne] + esmeraldas * 100 * 3;
 		cd = b.cd + 5 * n + ENCANTO_CD[ne];
@@ -147,12 +150,49 @@ function calcular(item, actor, op) {
 /** Efeitos de melhoria, material ou encanto do item, na ordem da ficha. */
 const efeitosDeMelhoria = (item) => item.effects?.filter((e) => e.system?.upgrade?.type) ?? [];
 
+/** Lista das escolhas, tipo do efeito e campo da janela. */
+const LISTAS = [
+	{ lista: "materiais", tipo: "material", campo: "material", nome: "material especial", rotulo: "Material especial" },
+	{ lista: "melhorias", tipo: "improvement", campo: "melhoria", nome: "melhoria", rotulo: "Melhoria" },
+	{ lista: "encantos", tipo: "enchantment", campo: "encanto", nome: "encanto", rotulo: "Encanto" }
+];
+const NOME_DO_TIPO = Object.fromEntries(LISTAS.map((l) => [l.tipo, l.nome]));
+
+/** Aprimoramentos do compêndio que este item aceita, de um tipo (os marcados em Avançado ou os do tipo do item). */
+function catalogoDoItem(item, tipo) {
+	const marcados = [...(item.system?.upgrades?.itemType ?? [])];
+	const tipos = marcados.length ? marcados : tiposDoItem(contextoDoItem(item));
+	return (CONFIG.upgradeEffects ?? []).filter((e) => e.type === tipo && tipos.some((t) => e.itemType?.has?.(t))).map((e) => ({ nome: e.name, uuid: e.uuid }));
+}
+
+/** Arma ou equipamento que aceita aprimoramento (ou já tem algum). */
+function podeAcrescentar(item) {
+	if (!["arma", "equipamento"].includes(item?.type) || !item.system?.upgrades) return false;
+	return efeitosDeMelhoria(item).length > 0 || LISTAS.some((l) => catalogoDoItem(item, l.tipo).length > 0);
+}
+
+/** As escolhas do item com o que foi escolhido na janela (material, melhoria e encanto, nesta ordem). */
+function comEscolhidos(item, u, op) {
+	const catalogo = new Map((CONFIG.upgradeEffects ?? []).map((e) => [e.uuid, e]));
+	const depois = { melhorias: [...u.melhorias], materiais: [...u.materiais], encantos: [...u.encantos] };
+	const escolhidos = [];
+	for (const l of LISTAS) {
+		const e = op[l.campo] ? catalogo.get(op[l.campo]) : null;
+		if (!e) continue;
+		const a = aprimoramento(e.name, e.uuid);
+		depois[l.lista].push(a);
+		escolhidos.push({ ...a, tipo: l.tipo, nomeDoTipo: l.nome });
+	}
+	return { depois, escolhidos };
+}
+
 /** Acrescentar melhorias (ou encantos) a este item: 1/3 da diferença de preço, CD do novo número (p. 167). */
 function calcularAcrescimo(item, actor, op, b) {
 	const novas = new Set(op.novas ?? []);
 	const todos = efeitosDeMelhoria(item);
+	const agora = upgradesDoItem(item);
 	const antes = upgradesDoItem({ effects: todos.filter((e) => !novas.has(e.id)) });
-	const depois = upgradesDoItem(item);
+	const { depois, escolhidos } = comEscolhidos(item, agora, op);
 	const nA = Math.min(4, contarMelhorias(antes));
 	const nD = Math.min(4, contarMelhorias(depois));
 	const eA = Math.min(3, contarEncantos(antes));
@@ -172,8 +212,34 @@ function calcularAcrescimo(item, actor, op, b) {
 	const preco = difMelhorias + difMaterial + difEncantos;
 	const custo = emTibares(Math.max(0, preco) / 3);
 	const cd = b.cd + 5 * nD + ENCANTO_CD[eD];
-	const nomes = todos.filter((e) => novas.has(e.id)).map((e) => e.name);
-	return { ...b, acrescimo: { nomes, nA, nD, eA, eD }, preco, cd, tempo, pmSacrificio, custo, unidades: 1, penalidadeUnidades: 0, notas };
+	const itens = [
+		...todos.filter((e) => novas.has(e.id)).map((e) => ({ nome: e.name, nomeDoTipo: NOME_DO_TIPO[e.system.upgrade.type] })),
+		...escolhidos
+	];
+	const ctx = { ...contextoDoItem(item), fabricando: true };
+	const jaHavia = new Set(problemas(ctx, agora));
+	const erros = escolhidos.length ? problemas(ctx, depois).filter((p) => !jaHavia.has(p)) : [];
+	const materiaisAntes = new Set(antes.materiais.map((m) => m.chave));
+	notas.push(...notasDasPecas(ctx, { ...depois, materiais: depois.materiais.filter((m) => !materiaisAntes.has(m.chave)) }));
+	return {
+		...b,
+		acrescimo: { itens, nomes: itens.map((i) => i.nome), escolhidos, nA, nD, eA, eD, erros },
+		preco,
+		cd,
+		tempo,
+		pmSacrificio,
+		custo,
+		unidades: 1,
+		penalidadeUnidades: 0,
+		notas
+	};
+}
+
+/** Material raro não tem preço: o item pede peças dele (couro de dragão, quitina razza…). */
+function notasDasPecas(ctx, u) {
+	return pecasDosMateriais(ctx, u).map(({ nome, pecas }) =>
+		pecas ? `${nome} é raro e não se compra: exige ${pecas} peça${pecas > 1 ? "s" : ""} do material` : `${nome} é raro e não se compra`
+	);
 }
 
 /** Arredonda para cima até o TC (T$ 0,1), a menor moeda. */
@@ -223,7 +289,9 @@ async function testar(actor, chave, cd, bonus) {
 	const total = teste.total + bonus;
 	const natural = teste.dice?.find((d) => d.faces === 20)?.total;
 	const passou = natural === 20 || (natural !== 1 && total >= cd);
-	return { teste, total, passou };
+	// 1 e 20 naturais decidem o teste (JdA, "Sucessos e falhas automáticos").
+	const automatico = natural === 1 && total >= cd ? " (1 natural: falha automática)" : natural === 20 && total < cd ? " (20 natural: sucesso automático)" : "";
+	return { teste, total, passou, automatico };
 }
 
 /* -------------------------------------------- janela */
@@ -264,15 +332,70 @@ function resumo(item, actor, op) {
 	return { ...r, chave, bonus, instrumentos };
 }
 
+const esc = (texto) => foundry.utils.escapeHTML(String(texto ?? ""));
+const tibares = (valor) => `T$ ${Number(valor || 0).toLocaleString("pt-BR")}`;
+
+/** Ofício que o teste usa (Artesão Criativo troca pelo de artesão). */
+function nomeDaPericia(r, actor) {
+	return OFICIOS[r.chave] ?? actor.system?.pericias?.[r.chave]?.label ?? OFICIOS[r.oficio];
+}
+
 function htmlDoResumo(r, actor) {
 	const avisos = [];
 	if (r.melhorias.length && !["Fabricar Item Superior", "Virtude do Forjador", "Metalurgia Hobgoblin", "Armeiro Armado", "Ofício do Mosteiro"].some((n) => tem(actor, n))) avisos.push("itens superiores exigem Fabricar Item Superior (ou poder parecido)");
 	if ((r.nEncantos || r.especifico) && !["Fabricar Item Mágico", "Encantar Itens Menores", "Encantar Itens Médios", "Encantar Itens Maiores", "Artista das Armas"].some((n) => tem(actor, n))) avisos.push("itens mágicos exigem Fabricar Item Mágico (ou poder parecido)");
 	const a = r.acrescimo;
-	const acrescimo = a
-		? `<p>${a.nomes.length ? `Acrescentar ${a.nomes.join(", ")}: ${a.nA} → ${a.nD} melhorias${a.eD !== a.eA ? `, ${a.eA} → ${a.eD} encantos` : ""}. Paga 1/3 da diferença de preço; falhar por 5 ou mais estraga o item.` : "Marque acima o que é novo no item."}</p>`
-		: "";
-	return `${acrescimo}<p><strong>${OFICIOS[r.oficio] ?? r.chave}</strong> CD ${r.cd}${r.bonus ? ` (bônus ${r.bonus > 0 ? "+" : ""}${r.bonus}${r.instrumentos ? `; instrumentos ${r.instrumentos > 0 ? "+" : ""}${r.instrumentos}` : ""})` : ""} · matéria-prima <strong>T$ ${r.custo}</strong> (${a ? "diferença de preço" : "preço"} T$ ${r.preco}${r.unidades > 1 ? `, ${r.unidades} unidades` : ""}) · tempo ${r.tempo}${r.pmSacrificio ? ` · sacrifica ${r.pmSacrificio} PM` : ""}</p>${r.notas.length ? `<p style="font-size:.85em">${r.notas.join("; ")}</p>` : ""}${avisos.length ? `<p style="font-size:.85em;color:#a33">${avisos.join("; ")}</p>` : ""}<p style="font-size:.85em;opacity:.8">Dinheiro: T$ ${dinheiroTotal(actor)}</p>`;
+	const notas = [...r.notas];
+	let topo = "";
+	if (a) {
+		if (a.itens.length) {
+			const itens = a.itens.map((i) => `<strong>${esc(i.nome)}</strong> (${esc(i.nomeDoTipo)})`).join(", ");
+			const encantos = a.eD !== a.eA ? `, encantos ${a.eA} → ${a.eD}` : "";
+			topo = `<p class="t20c-fab-acrescimo">Acrescentar ${itens}. Melhorias ${a.nA} → ${a.nD}${encantos}.</p>`;
+			notas.push("falhar por 5 ou mais estraga o item (p. 167)");
+		} else topo = `<p class="t20c-fab-acrescimo vazio">Escolha acima o que acrescentar.</p>`;
+		avisos.push(...a.erros);
+	}
+	const sinal = (n) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
+	const partes = [];
+	if (r.instrumentos) partes.push(`${sinal(r.instrumentos)} ${r.instrumentos < 0 ? "sem instrumentos de ofício" : "instrumentos (Engenhoso)"}`);
+	if (r.penalidadeUnidades) partes.push(`${sinal(r.penalidadeUnidades)} por mais de uma unidade`);
+	const outros = r.bonus - r.instrumentos - r.penalidadeUnidades;
+	if (outros) partes.push(`${sinal(outros)} outros`);
+	const bonus = partes.length > 1 ? `, ${sinal(r.bonus)} (${partes.join(", ")})` : partes.length ? `, ${partes[0]}` : "";
+	const base = `${a ? "diferença de preço" : "preço"} ${tibares(r.preco)}${r.unidades > 1 ? `, ${r.unidades} unidades` : ""}`;
+	return `${topo}<dl class="t20c-fab-conta">
+		<dt>Teste</dt><dd>${esc(nomeDaPericia(r, actor))} contra CD <strong>${r.cd}</strong>${bonus}</dd>
+		<dt>Matéria-prima</dt><dd><strong>${tibares(r.custo)}</strong> (${base})</dd>
+		<dt>Tempo</dt><dd>${esc(r.tempo)}</dd>
+		${r.pmSacrificio ? `<dt>PM sacrificados</dt><dd>${r.pmSacrificio}</dd>` : ""}
+	</dl>${notas.length ? `<p class="t20c-fab-nota">${esc(notas.join("; "))}</p>` : ""}${avisos.length ? `<p class="t20c-fab-aviso">${esc(avisos.join("; "))}</p>` : ""}`;
+}
+
+/** Uma vaga por tipo (material, melhoria, encanto), com o que não vale desabilitado e o motivo, como na aba. */
+function htmlDasVagas(item, op) {
+	const ctx = { ...contextoDoItem(item), fabricando: true };
+	const u = upgradesDoItem(item);
+	let atual = u;
+	const linhas = [];
+	for (const l of LISTAS) {
+		const catalogo = catalogoDoItem(item, l.tipo);
+		if (!catalogo.length) continue;
+		let cheia = "";
+		const aceitaPrata = l.lista === "materiais" && catalogo.some((c) => normal(c.nome) === "prata");
+		if (l.lista === "materiais" && (u.materiais.length >= 2 || (u.materiais.length && !aceitaPrata)))
+			cheia = `já tem ${u.materiais.map((m) => m.nome).join(", ")}`;
+		else if (l.lista === "melhorias" && contarMelhorias(atual) >= MAX_MELHORIAS) cheia = "já são quatro melhorias";
+		else if (l.lista === "encantos" && ctx.especifico) cheia = "item específico não recebe encantos";
+		else if (l.lista === "encantos" && contarEncantos(atual) >= MAX_ENCANTOS) cheia = "já são três encantos";
+		const opcoes = cheia ? [] : opcoesDaVaga(ctx, atual, l.tipo, atual[l.lista].length, catalogo);
+		const escolhido = opcoes.find((o) => o.value === op[l.campo] && !o.disabled);
+		const html = opcoes.map((o) => `<option value="${esc(o.value)}"${o.disabled ? " disabled" : ""}${o === escolhido ? " selected" : ""}>${esc(o.label)}</option>`).join("");
+		linhas.push(`<div class="form-group${cheia ? " cheia" : ""}"><label>${l.rotulo}</label><div class="form-fields"><select name="${l.campo}"${cheia ? " disabled" : ""}><option value="">${esc(cheia || "nenhum")}</option>${html}</select></div></div>`);
+		// O escolhido conta para as vagas seguintes (material ocupa uma melhoria).
+		if (escolhido) atual = { ...atual, [l.lista]: [...atual[l.lista], aprimoramento(catalogo.find((c) => c.uuid === escolhido.value).nome, escolhido.value)] };
+	}
+	return linhas.join("") || `<p class="hint">Nenhum aprimoramento do compêndio serve para este item.</p>`;
 }
 
 async function abrirFabricacao(item, actor) {
@@ -281,27 +404,34 @@ async function abrirFabricacao(item, actor) {
 	const efeitos = efeitosDeMelhoria(item);
 	const confirmadas = item.flags?.[MODULE_ID]?.melhoriasConfirmadas;
 	const novasPadrao = Array.isArray(confirmadas) ? efeitos.filter((e) => !confirmadas.includes(e._stats?.compendiumSource ?? e.id)).map((e) => e.id) : [];
-	const op = { ...opcoesPadrao(actor), unidades: 1, bonus: 0, categoria: categoriaPadrao(item), adicionar: true, modo: novasPadrao.length ? "acrescentar" : "novo", novas: novasPadrao };
+	const acrescentavel = podeAcrescentar(item);
+	const op = { ...opcoesPadrao(actor), unidades: 1, bonus: 0, categoria: categoriaPadrao(item), adicionar: true, modo: acrescentavel && novasPadrao.length ? "acrescentar" : "novo", novas: novasPadrao };
 	const base = baseDaFabricacao(item);
-	const htmlAcrescentar = efeitos.length
-		? `<label style="display:block">O que fazer: <select name="modo"><option value="novo">fabricar outro igual</option><option value="acrescentar">acrescentar melhoria ou encanto a este item</option></select></label>
-		<fieldset class="t20c-novas"${op.modo === "acrescentar" ? "" : ' style="display:none"'}><legend>O que é novo no item</legend>
-			<p style="font-size:.85em">Ponha antes a melhoria nova na aba de melhorias do item e marque aqui o que é novo.</p>
-			${efeitos.map((e) => `<label style="display:block"><input type="checkbox" name="nova" value="${e.id}" ${novasPadrao.includes(e.id) ? "checked" : ""}> ${e.name}</label>`).join("")}
-		</fieldset>`
-		: "";
+	const modo = (valor, icone, texto) =>
+		`<label><input type="radio" name="modo" value="${valor}"${op.modo === valor ? " checked" : ""}><span><i class="fas ${icone}"></i> ${texto}</span></label>`;
+	const noItem = efeitos.length
+		? `<div class="t20c-fab-no-item"><p class="hint">No item agora. Marque o que você já pôs na aba Aprimoramentos e ainda não foi fabricado.</p>
+			${efeitos.map((e) => `<label class="t20c-fab-chip"><input type="checkbox" name="nova" value="${e.id}"${novasPadrao.includes(e.id) ? " checked" : ""}> ${esc(e.name)} <small>${NOME_DO_TIPO[e.system.upgrade.type]}</small></label>`).join("")}</div>`
+		: `<p class="hint">O item ainda não tem aprimoramentos.</p>`;
 	const opcoesHtml = Object.entries(ROTULOS)
-		.map(([k, rotulo]) => `<label style="display:block"><input type="checkbox" name="${k}" ${op[k] ? "checked" : ""}> ${rotulo}</label>`)
+		.map(([k, rotulo]) => `<label class="checkbox"><input type="checkbox" name="${k}" ${op[k] ? "checked" : ""}> ${rotulo}</label>`)
 		.join("");
-	const conteudo = `<div class="t20c-fabricar">
-		<p><strong>${item.name}</strong> — ${actor.name}</p>
-		${htmlAcrescentar}
-		${base.especifico ? `<label>Categoria do item mágico: <select name="categoria"><option value="menor">menor</option><option value="medio" selected>médio</option><option value="maior">maior</option></select></label>` : ""}
-		${base.consumivel ? `<label>Unidades: <input type="number" name="unidades" value="1" min="1" max="10" style="width:4em"></label>` : ""}
-		<label style="display:block">Outros bônus no teste (ajudar, itens…): <input type="number" name="bonus" value="0" style="width:4em"></label>
-		<details><summary>Modificadores</summary>${opcoesHtml}</details>
-		<label class="t20c-adicionar" style="display:${op.modo === "acrescentar" ? "none" : "block"}"><input type="checkbox" name="adicionar" checked> Pôr o item fabricado no inventário</label>
-		<div class="t20c-fabricar-resumo"></div>
+	const categorias = ["menor", "medio", "maior"].map((c) => `<option value="${c}"${op.categoria === c ? " selected" : ""}>${c === "medio" ? "médio" : c}</option>`).join("");
+	const conteudo = `<div class="t20c-fabricar" data-modo="${op.modo}">
+		<header class="t20c-fab-cabecalho">
+			<img src="${esc(item.img)}" alt="">
+			<div><h3>${esc(item.name)}</h3><p>${esc(actor.name)} · dinheiro ${tibares(dinheiroTotal(actor))}</p></div>
+		</header>
+		${acrescentavel ? `<div class="t20c-fab-modos">${modo("novo", "fa-hammer", "Fabricar outro igual")}${modo("acrescentar", "fa-gem", "Acrescentar aprimoramento")}</div>` : ""}
+		${acrescentavel ? `<fieldset class="t20c-fab-acrescentar"><legend>Acrescentar ao item</legend>${noItem}<div class="t20c-fab-vagas"></div></fieldset>` : ""}
+		<fieldset class="t20c-fab-teste"><legend>Teste</legend>
+			${base.especifico ? `<div class="form-group so-novo"><label>Categoria do item mágico</label><div class="form-fields"><select name="categoria">${categorias}</select></div></div>` : ""}
+			${base.consumivel ? `<div class="form-group so-novo"><label>Unidades</label><div class="form-fields"><input type="number" name="unidades" value="1" min="1" max="10"></div></div>` : ""}
+			<div class="form-group"><label>Outros bônus no teste</label><div class="form-fields"><input type="number" name="bonus" value="0"></div><p class="hint">Ajuda de outro personagem, itens, magias.</p></div>
+			<details class="t20c-fab-poderes"><summary>Poderes que mudam a fabricação <span class="contagem"></span></summary><div class="t20c-fab-grade">${opcoesHtml}</div></details>
+		</fieldset>
+		<label class="checkbox t20c-adicionar so-novo"><input type="checkbox" name="adicionar" checked> Pôr o item fabricado no inventário</label>
+		<div class="t20c-fab-resumo"></div>
 	</div>`;
 	const ler = (raiz) => {
 		const campo = (nome) => raiz?.querySelector?.(`[name="${nome}"]`);
@@ -311,15 +441,18 @@ async function abrirFabricacao(item, actor) {
 		novo.bonus = Number(campo("bonus")?.value) || 0;
 		novo.categoria = campo("categoria")?.value ?? op.categoria;
 		novo.adicionar = Boolean(campo("adicionar")?.checked);
-		novo.modo = campo("modo")?.value ?? "novo";
+		novo.modo = raiz?.querySelector?.('input[name="modo"]:checked')?.value ?? "novo";
 		novo.novas = [...(raiz?.querySelectorAll?.('input[name="nova"]:checked') ?? [])].map((i) => i.value);
+		for (const l of LISTAS) novo[l.campo] = campo(l.campo)?.value || "";
 		return novo;
 	};
 	const dialogo = new foundry.applications.api.DialogV2({
-		window: { title: `Fabricar: ${item.name}` },
+		classes: ["t20c-fabricacao"],
+		window: { title: `Fabricar: ${item.name}`, icon: "fas fa-hammer" },
+		position: { width: 500 },
 		content: conteudo,
 		buttons: [
-			{ action: "fabricar", label: "Testar e pagar", default: true, callback: (event, button, dialog) => ler(dialog?.element ?? button.form) },
+			{ action: "fabricar", label: "Testar e pagar", icon: "fas fa-dice-d20", default: true, callback: (event, button, dialog) => ler(dialog?.element ?? button.form) },
 			{ action: "cancelar", label: "Cancelar" }
 		],
 		submit: async (escolha) => {
@@ -328,49 +461,43 @@ async function abrirFabricacao(item, actor) {
 		}
 	});
 	await dialogo.render({ force: true });
-	const form = dialogo.element;
-	const modo = dialogo.element.querySelector("select[name=modo]");
-	if (modo) modo.value = op.modo;
-	const atualizar = () => {
-		const caixa = dialogo.element.querySelector(".t20c-novas");
-		if (caixa) caixa.style.display = modo?.value === "acrescentar" ? "" : "none";
-		const adicionar = dialogo.element.querySelector(".t20c-adicionar");
-		if (adicionar) adicionar.style.display = modo?.value === "acrescentar" ? "none" : "block";
-		const alvo = dialogo.element.querySelector(".t20c-fabricar-resumo");
-		if (alvo) alvo.innerHTML = htmlDoResumo(resumo(item, actor, ler(form)), actor);
+	const raiz = dialogo.element;
+	const caixa = raiz.querySelector(".t20c-fabricar");
+	const vagas = raiz.querySelector(".t20c-fab-vagas");
+	const atualizar = (event) => {
+		let atual = ler(raiz);
+		caixa.dataset.modo = atual.modo;
+		// Refaz as vagas quando muda algo nelas: o que se escolhe numa muda o que vale nas outras.
+		if (vagas && (!event || event.target?.closest?.(".t20c-fab-acrescentar"))) {
+			vagas.innerHTML = htmlDasVagas(item, atual);
+			atual = ler(raiz);
+		}
+		const marcados = Object.keys(ROTULOS).filter((k) => atual[k]).length;
+		const contagem = raiz.querySelector(".t20c-fab-poderes .contagem");
+		if (contagem) contagem.textContent = marcados ? `(${marcados} ${marcados === 1 ? "marcado" : "marcados"})` : "";
+		const alvo = raiz.querySelector(".t20c-fab-resumo");
+		if (alvo) alvo.innerHTML = htmlDoResumo(resumo(item, actor, atual), actor);
+		dialogo.setPosition({ height: "auto" });
 	};
-	if (base.especifico && op.categoria) {
-		const select = dialogo.element.querySelector("select[name=categoria]");
-		if (select) select.value = op.categoria;
-	}
-	dialogo.element.addEventListener("change", atualizar);
-	dialogo.element.addEventListener("input", atualizar);
+	raiz.addEventListener("change", atualizar);
+	raiz.addEventListener("input", (event) => {
+		if (event.target?.type === "number") atualizar(event);
+	});
 	atualizar();
 }
 
 async function executar(item, actor, op) {
 	if (op.modo === "acrescentar") return acrescentar(item, actor, op);
 	const r = resumo(item, actor, op);
-	if (dinheiroTotal(actor) + 1e-9 < r.custo) return ui.notifications.warn(`${actor.name} não tem T$ ${r.custo} para a matéria-prima.`);
+	if (dinheiroTotal(actor) + 1e-9 < r.custo) return ui.notifications.warn(`${actor.name} não tem ${tibares(r.custo)} para a matéria-prima.`);
 	const resultado = await testar(actor, r.chave, r.cd, r.bonus);
 	if (!resultado) return;
-	const linhas = [`${OFICIOS[r.oficio] ?? r.chave}: ${resultado.total} contra CD ${r.cd} — ${resultado.passou ? "fabricou" : "não conseguiu (o livro não diz o que se perde; nada foi cobrado)"}`];
+	const linhas = [`${nomeDaPericia(r, actor)}: ${resultado.total} contra CD ${r.cd}${resultado.automatico}. ${resultado.passou ? "Fabricou." : "Não conseguiu (o livro não diz o que se perde; nada foi cobrado)."}`];
 	// O dinheiro pode ter mudado durante o teste: sem pagar, nada é fabricado.
-	if (resultado.passou && !(await pagar(actor, r.custo))) return ui.notifications.warn(`${actor.name} não tem mais T$ ${r.custo} para a matéria-prima: nada foi fabricado.`);
+	if (resultado.passou && !(await pagar(actor, r.custo))) return ui.notifications.warn(`${actor.name} não tem mais ${tibares(r.custo)} para a matéria-prima: nada foi fabricado.`);
 	if (resultado.passou) {
-		linhas.push(`Matéria-prima: T$ ${r.custo}. Tempo: ${r.tempo}.`);
-		if (r.pmSacrificio) {
-			await actor.createEmbeddedDocuments("ActiveEffect", [
-				{
-					name: `PM sacrificados: ${item.name}`,
-					img: item.img,
-					type: "base",
-					system: { changes: [{ key: "system.attributes.pm.bonus.total", type: "add", value: String(-r.pmSacrificio), phase: "initial", priority: null }] },
-					flags: { [MODULE_ID]: { fonte: "sempre", pmSacrificados: item.uuid } }
-				}
-			]);
-			linhas.push(`Sacrificou ${r.pmSacrificio} PM (voltam se o item for destruído: apague o efeito).`);
-		}
+		linhas.push(`Matéria-prima: ${tibares(r.custo)}. Tempo: ${r.tempo}.`);
+		if (r.pmSacrificio) linhas.push(await sacrificarPm(actor, item, r.pmSacrificio));
 		if (op.adicionar) {
 			if (r.consumivel && item.actor === actor) await item.update({ "system.qtd": (Number(item.system.qtd) || 0) + r.unidades });
 			else {
@@ -387,6 +514,20 @@ async function executar(item, actor, op) {
 	await resultado.teste.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `Fabricar ${item.name}: ${linhas.join(" ")}` });
 }
 
+/** PM sacrificados por item mágico (voltam se o item for destruído: o efeito é apagado). */
+async function sacrificarPm(actor, item, pm) {
+	await actor.createEmbeddedDocuments("ActiveEffect", [
+		{
+			name: `PM sacrificados: ${item.name}`,
+			img: item.img,
+			type: "base",
+			system: { changes: [{ key: "system.attributes.pm.bonus.total", type: "add", value: String(-pm), phase: "initial", priority: null }] },
+			flags: { [MODULE_ID]: { fonte: "sempre", pmSacrificados: item.uuid } }
+		}
+	]);
+	return `Sacrificou ${pm} PM (voltam se o item for destruído: apague o efeito).`;
+}
+
 /** Tira do item as melhorias marcadas como novas (o sistema apaga os efeitos e o preço volta). */
 async function tirarNovas(item, novas) {
 	const uuids = new Set(efeitosDeMelhoria(item).filter((e) => novas.includes(e.id)).map((e) => e._stats?.compendiumSource).filter(Boolean));
@@ -400,42 +541,48 @@ async function tirarNovas(item, novas) {
 	if (Object.keys(mudancas).length) await item.update(mudancas);
 }
 
+/** Põe no item o que foi escolhido na janela: o sistema copia os efeitos e o preço acompanha. */
+async function porEscolhidos(item, escolhidos) {
+	if (!escolhidos.length) return;
+	const fonte = item._source.system?.upgrades ?? {};
+	const mudancas = {};
+	for (const e of escolhidos) {
+		const lista = (mudancas[`system.upgrades.${e.tipo}`] ??= [...(fonte[e.tipo] ?? [])]);
+		if (!lista.includes(e.uuid)) lista.push(e.uuid);
+	}
+	await item.update(mudancas);
+}
+
 /** Acrescentar melhorias ou encantos a um item que já existe (JdA p. 167). */
 async function acrescentar(item, actor, op) {
 	const r = resumo(item, actor, op);
-	if (!r.acrescimo?.nomes.length) return ui.notifications.warn("Marque o que é novo no item.");
-	if (dinheiroTotal(actor) + 1e-9 < r.custo) return ui.notifications.warn(`${actor.name} não tem T$ ${r.custo} para a matéria-prima.`);
+	const a = r.acrescimo;
+	if (!a?.itens.length) return ui.notifications.warn("Escolha o que acrescentar ao item.");
+	if (a.erros.length) return ui.notifications.warn(`${item.name}: ${a.erros.join("; ")}.`);
+	if (dinheiroTotal(actor) + 1e-9 < r.custo) return ui.notifications.warn(`${actor.name} não tem ${tibares(r.custo)} para a matéria-prima.`);
 	const resultado = await testar(actor, r.chave, r.cd, r.bonus);
 	if (!resultado) return;
-	const novas = r.acrescimo.nomes.join(", ");
-	const linhas = [`${OFICIOS[r.oficio] ?? r.chave}: ${resultado.total} contra CD ${r.cd}`];
+	const novas = a.itens.map((i) => `${i.nome} (${i.nomeDoTipo})`).join(", ");
+	const linhas = [`${nomeDaPericia(r, actor)}: ${resultado.total} contra CD ${r.cd}${resultado.automatico}.`];
+	const mensagem = () => resultado.teste.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `Acrescentar a ${item.name}: ${linhas.join(" ")}` });
 	if (resultado.passou) {
-		if (!(await pagar(actor, r.custo))) return ui.notifications.warn(`${actor.name} não tem mais T$ ${r.custo} para a matéria-prima: nada foi acrescentado.`);
-		linhas.push(`— acrescentou ${novas}. Matéria-prima: T$ ${r.custo}. Tempo: ${r.tempo}.`);
-		if (r.pmSacrificio) {
-			await actor.createEmbeddedDocuments("ActiveEffect", [
-				{
-					name: `PM sacrificados: ${item.name}`,
-					img: item.img,
-					type: "base",
-					system: { changes: [{ key: "system.attributes.pm.bonus.total", type: "add", value: String(-r.pmSacrificio), phase: "initial", priority: null }] },
-					flags: { [MODULE_ID]: { fonte: "sempre", pmSacrificados: item.uuid } }
-				}
-			]);
-			linhas.push(`Sacrificou ${r.pmSacrificio} PM (voltam se o item for destruído: apague o efeito).`);
-		}
-		await item.setFlag(MODULE_ID, "melhoriasConfirmadas", efeitosDeMelhoria(item).map((e) => e._stats?.compendiumSource ?? e.id));
-		await resultado.teste.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `Acrescentar a ${item.name}: ${linhas.join(" ")}` });
+		if (!(await pagar(actor, r.custo))) return ui.notifications.warn(`${actor.name} não tem mais ${tibares(r.custo)} para a matéria-prima: nada foi acrescentado.`);
+		await porEscolhidos(item, a.escolhidos);
+		linhas.push(`Acrescentou ${novas}. Matéria-prima: ${tibares(r.custo)}. Tempo: ${r.tempo}.`);
+		if (r.pmSacrificio) linhas.push(await sacrificarPm(actor, item, r.pmSacrificio));
+		const confirmadas = new Set([...efeitosDeMelhoria(item).map((e) => e._stats?.compendiumSource ?? e.id), ...a.escolhidos.map((e) => e.uuid)]);
+		await item.setFlag(MODULE_ID, "melhoriasConfirmadas", [...confirmadas]);
+		await mensagem();
 		return;
 	}
 	const falta = r.cd - resultado.total;
 	const estragou = falta >= 5;
-	linhas.push(estragou ? `— falhou por ${falta}: o item estragou (p. 167). Nada foi cobrado.` : `— não conseguiu; ${novas} saiu do item. Nada foi cobrado.`);
-	await resultado.teste.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `Acrescentar a ${item.name}: ${linhas.join(" ")}` });
+	linhas.push(estragou ? `Falhou por ${falta}: o item estragou (p. 167). Nada foi cobrado.` : `Não conseguiu: ${novas} não entrou no item. Nada foi cobrado.`);
+	await mensagem();
 	if (!estragou) return tirarNovas(item, op.novas);
 	const apagar = await foundry.applications.api.DialogV2.confirm({
 		window: { title: `${item.name} estragou` },
-		content: `<p>O teste falhou por ${falta}. Pelo livro, falhar por 5 ou mais ao acrescentar melhoria estraga o item.</p><p>Apagar <strong>${item.name}</strong>? Não dá para desfazer. Se escolher manter, só ${novas} sai do item e o mestre decide o resto.</p>`,
+		content: `<p>O teste falhou por ${falta}. Pelo livro, falhar por 5 ou mais ao acrescentar melhoria estraga o item.</p><p>Apagar <strong>${esc(item.name)}</strong>? Não dá para desfazer. Se escolher manter, ${esc(novas)} não entra e o mestre decide o resto.</p>`,
 		yes: { label: "Apagar o item" },
 		no: { label: "Manter", default: true }
 	});
@@ -506,7 +653,7 @@ async function escreverPergaminho(magia) {
 	const pericia = chave === "arte" ? "Ofício (artesão, no lugar de escriba)" : OFICIOS.escriba;
 	await r.teste.toMessage({
 		speaker: ChatMessage.getSpeaker({ actor }),
-		flavor: `Escrever pergaminho de ${magia.name} (${pm} PM): ${pericia} ${r.total} contra CD ${cd} — ${r.passou ? `escreveu ${unidades > 1 ? `${unidades} pergaminhos` : "o pergaminho"}; matéria-prima T$ ${custo}, 1 dia` : "não conseguiu (nada foi cobrado)"}${notas.length ? ` (${notas.join("; ")})` : ""}.`
+		flavor: `Escrever pergaminho de ${magia.name} (${pm} PM): ${pericia} ${r.total} contra CD ${cd}${r.automatico} — ${r.passou ? `escreveu ${unidades > 1 ? `${unidades} pergaminhos` : "o pergaminho"}; matéria-prima T$ ${custo}, 1 dia` : "não conseguiu (nada foi cobrado)"}${notas.length ? ` (${notas.join("; ")})` : ""}.`
 	});
 	if (!r.passou) return;
 	if (!(await pagar(actor, custo))) return ui.notifications.warn(`${actor.name} não tem mais T$ ${custo} para a matéria-prima: o pergaminho não foi escrito.`);
@@ -531,7 +678,7 @@ async function prepararPocao(item, resultado) {
 	const chave = tem(actor, "Zelador dos Vinhedos") && !actor.system.pericias?.alqu?.treinado ? "cozi" : "alqu";
 	const r = await testar(actor, chave, cd, bonusDeInstrumentos(actor));
 	if (!r) return false;
-	await r.teste.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `Preparar poção de ${item.name} (${pm} PM): ${OFICIOS[chave]} ${r.total} contra CD ${cd} — ${r.passou ? `preparou; matéria-prima T$ ${custo}, 1 dia` : "não conseguiu (nada foi cobrado)"}` });
+	await r.teste.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `Preparar poção de ${item.name} (${pm} PM): ${OFICIOS[chave]} ${r.total} contra CD ${cd}${r.automatico} — ${r.passou ? `preparou; matéria-prima T$ ${custo}, 1 dia` : "não conseguiu (nada foi cobrado)"}` });
 	if (!r.passou) return false;
 	if (!(await pagar(actor, custo))) {
 		ui.notifications.warn(`${actor.name} não tem mais T$ ${custo} para a matéria-prima: a poção não foi preparada.`);

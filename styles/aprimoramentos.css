@@ -67,3 +67,175 @@
   cursor: pointer;
   opacity: 0.75;
 }
+
+/* Janela de fabricação (correção fabricacao). */
+.t20c-fabricacao .t20c-fabricar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.t20c-fabricacao .t20c-fab-cabecalho {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.t20c-fabricacao .t20c-fab-cabecalho img {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 4px;
+}
+.t20c-fabricacao .t20c-fab-cabecalho h3 {
+  margin: 0;
+  border: none;
+  font-size: 18px;
+}
+.t20c-fabricacao .t20c-fab-cabecalho p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+.t20c-fabricacao .t20c-fab-modos {
+  display: flex;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.t20c-fabricacao .t20c-fab-modos label {
+  position: relative;
+  flex: 1 1 0;
+  margin: 0;
+  cursor: pointer;
+}
+.t20c-fabricacao .t20c-fab-modos label + label {
+  border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+}
+.t20c-fabricacao .t20c-fab-modos input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.t20c-fabricacao .t20c-fab-modos span {
+  display: block;
+  padding: 6px 8px;
+  text-align: center;
+}
+.t20c-fabricacao .t20c-fab-modos label:hover span {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.t20c-fabricacao .t20c-fab-modos input:checked + span {
+  background: #8b1e1e;
+  color: #fff;
+  font-weight: bold;
+}
+.t20c-fabricacao .t20c-fab-modos input:focus-visible + span {
+  outline: 2px solid #d9a441;
+  outline-offset: -3px;
+}
+.t20c-fabricacao .t20c-fabricar[data-modo="acrescentar"] .so-novo,
+.t20c-fabricacao .t20c-fabricar[data-modo="novo"] .t20c-fab-acrescentar {
+  display: none;
+}
+.t20c-fabricacao .t20c-fabricar fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 4px 8px 8px;
+}
+.t20c-fabricacao .t20c-fabricar legend {
+  font-weight: bold;
+}
+.t20c-fabricacao .t20c-fab-no-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.t20c-fabricacao .t20c-fab-no-item .hint {
+  flex-basis: 100%;
+  margin: 0 0 2px;
+}
+.t20c-fabricacao .t20c-fab-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 4px;
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 12px;
+}
+.t20c-fabricacao .t20c-fab-chip input {
+  --checkbox-size: 14px;
+  flex: 0 0 auto;
+  margin: 0;
+}
+.t20c-fabricacao .t20c-fab-chip small {
+  opacity: 0.7;
+}
+.t20c-fabricacao .t20c-fab-vagas .form-group.cheia label {
+  opacity: 0.55;
+}
+.t20c-fabricacao .t20c-fab-teste input[type="number"] {
+  max-width: 5em;
+}
+.t20c-fabricacao .t20c-fab-poderes {
+  margin-top: 4px;
+}
+.t20c-fabricacao .t20c-fab-poderes summary {
+  cursor: pointer;
+  opacity: 0.85;
+}
+.t20c-fabricacao .t20c-fab-poderes .contagem {
+  opacity: 0.7;
+}
+.t20c-fabricacao .t20c-fab-grade {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 12px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.t20c-fabricacao .t20c-fab-grade label.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+.t20c-fabricacao .t20c-fab-resumo {
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.t20c-fabricacao .t20c-fab-resumo p {
+  margin: 0 0 4px;
+}
+.t20c-fabricacao .t20c-fab-acrescimo.vazio {
+  font-style: italic;
+  opacity: 0.75;
+}
+.t20c-fabricacao .t20c-fab-conta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 0;
+}
+.t20c-fabricacao .t20c-fab-conta dt {
+  font-weight: bold;
+  opacity: 0.8;
+}
+.t20c-fabricacao .t20c-fab-conta dd {
+  margin: 0;
+}
+.t20c-fabricacao .t20c-fab-resumo .t20c-fab-nota {
+  margin: 4px 0 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.t20c-fabricacao .t20c-fab-resumo .t20c-fab-aviso {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #c0392b;
+  font-weight: bold;
+}

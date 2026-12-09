@@ -22,7 +22,7 @@ https://github.com/LucasTerrau/tormenta20-correcoes/releases/latest/download/mod
 
 As atualizações chegam pelo próprio Foundry.
 
-## Correções (90)
+## Correções (91)
 
 - 0 PV e morte
 - Aba Aprimoramentos em vagas
@@ -30,6 +30,7 @@ As atualizações chegam pelo próprio Foundry.
 - Alimentação: pratos especiais
 - Aprimoramento de 0 PM não vira Truque
 - Aprimoramentos criados na ficha funcionam
+- Aprimoramentos de outros livros
 - Armas: Acuidade, Ágil, Estilo de Disparo e Briga
 - Assistente de efeitos: modo e Passo de Dano
 - Assistentes de criação e de subir de nível

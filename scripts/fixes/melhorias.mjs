@@ -84,7 +84,31 @@ export function precoSemMelhorias(item) {
 
 /** O item, no que as regras de melhorias olham. */
 export function contextoDoItem(item) {
-	return { tipo: item?.type, subtipo: item?.system?.tipo, proposito: item?.system?.proposito, nome: item?.name, especifico: ehEspecificoPelaOrigem(item) };
+	return {
+		tipo: item?.type,
+		subtipo: item?.system?.tipo,
+		proposito: item?.system?.proposito,
+		proficiencia: item?.system?.proficiencia,
+		danos: tiposDeDanoDaArma(item),
+		nome: item?.name,
+		especifico: ehEspecificoPelaOrigem(item)
+	};
+}
+
+const TIPOS_DE_DANO = new Set(["acido", "corte", "eletricidade", "essencia", "fogo", "frio", "impacto", "luz", "perfuracao", "psiquico", "trevas"]);
+
+/** Tipos de dano das rolagens de dano da arma (Farpada, Pressurizada e Cristal de Sol olham isso). */
+function tiposDeDanoDaArma(item) {
+	if (item?.type !== "arma") return [];
+	const tipos = new Set();
+	for (const r of item.system?.rolls ?? []) {
+		if (r.type !== "dano") continue;
+		for (const parte of r.parts ?? []) {
+			const tipo = normal(parte?.[1]);
+			if (TIPOS_DE_DANO.has(tipo)) tipos.add(tipo);
+		}
+	}
+	return [...tipos];
 }
 
 /** O que impede a lista de melhorias deste item, pelo livro. @returns {string[]} */
