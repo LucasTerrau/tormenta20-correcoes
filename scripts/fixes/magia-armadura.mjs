@@ -60,6 +60,8 @@ function cdDaOrigem(effect) {
 function cdDoItem(origem) {
 	if (origem?.documentName !== "Item" || !["magia", "consumivel"].includes(origem.type)) return null;
 	if (origem.type === "consumivel" && !["potion", "scroll"].includes(origem.system?.tipo)) return null;
+	// Engenhoca: o efeito não é mágico e não pode ser dissipado (JdA p. 71).
+	if (origem.type === "magia" && origem.system?.tipo === "eng") return null;
 	const cd = Number(origem.system?.resistencia?.cd);
 	if (cd > 0) return cd;
 	const actor = origem.actor;

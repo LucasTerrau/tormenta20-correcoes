@@ -155,6 +155,13 @@ export function conjurador(actor, magia) {
 	const tipo = magia.system?.tipo;
 	const classes = actor.items.filter((i) => i.type === "classe");
 
+	// Engenhoca (JdA p. 71): "quaisquer aprimoramentos da magia que ela simula, até um custo igual a sua Inteligência".
+	// Sem pré-requisito de círculo e sem o limite do nível.
+	if (tipo === "eng") {
+		const int = Math.max(valorAtributo(actor, "int"), 0);
+		return { classe: null, nivel: nivelPersonagem, limite: int, circulo: null, bonus: [], engenhoca: true };
+	}
+
 	// Teurgista Místico (qualquer círculo) e Linhagem Abençoada Básica (1º círculo): magias do outro tipo contam como
 	// da classe conjuradora.
 	const circuloDaMagia = Number(magia.system?.circulo) || 1;
@@ -195,6 +202,8 @@ export function conjurador(actor, magia) {
  *          classe conjuradora a explica.
  */
 export function atributoDeConjuracao(actor, magia) {
+	// A engenhoca gera o efeito da magia com atributo-chave Inteligência (JdA p. 71).
+	if (magia.system?.tipo === "eng") return "int";
 	const padrao = actor.system.attributes?.conjuracao || "int";
 	const gravado = magia.system?.resistencia?.atributo;
 	// Magia concedida com atributo-chave no texto do poder ("atributo-chave Carisma").
@@ -406,4 +415,58 @@ export function aprimoramentosAplicados(item, options = {}) {
 	const temEscolhas = options.aprs || Object.keys(options).some((k) => k.startsWith("aprs."));
 	if (temEscolhas) return lista.map((effect) => ({ effect, qty: qtd(effect.id) })).filter((a) => a.qty > 0);
 	return lista.filter((effect) => effect.system.abilityUse.automatic).map((effect) => ({ effect, qty: 1 }));
+}
+
+/* -------------------------------------------- Engenhocas (JdA p. 70-71) */
+
+/** Engenhoca do inventor: magia com o tipo "Engenhoca" do sistema. */
+export function ehEngenhoca(item) {
+	return item?.type === "magia" && item.system?.tipo === "eng";
+}
+
+const CUSTO_DO_CIRCULO = [0, 1, 3, 6, 10, 15];
+
+/**
+ * Custo em PM da magia que a engenhoca simula. Lido da fonte: no uso, o clone fica com custo 0 (a ativação só cobra os
+ * aprimoramentos). Sem custo na ficha, vale o do círculo.
+ */
+export function custoDaMagia(magia) {
+	const fonte = Number(foundry.utils.getProperty(magia ?? {}, "_source.system.ativacao.custo"));
+	return fonte || Number(magia?.system?.ativacao?.custo) || CUSTO_DO_CIRCULO[Number(magia?.system?.circulo) || 1] || 1;
+}
+
+/** Dia do relógio do mundo: as ativações do mesmo dia somam +5 na CD. */
+export function diaDoMundo() {
+	return Math.floor((Number(game.time?.worldTime) || 0) / 86400);
+}
+
+/** Ativações desta engenhoca hoje. Zeram no descanso e quando o dia do mundo muda. */
+export function ativacoesHoje(engenhoca) {
+	const marca = engenhoca?.getFlag?.(MODULE_ID, "ativacoes");
+	return marca && marca.dia === diaDoMundo() ? Number(marca.n) || 0 : 0;
+}
+
+/** PM dos aprimoramentos da própria magia (os de poderes, como Ativação Rápida, não contam na CD nem no limite). */
+export function pmDosAprimoramentos(item, escolhas) {
+	return escolhas.reduce((soma, { effect, qty }) => (effect.parent?.id === item.id && qty > 0 ? soma + (Number(effect.system.abilityUse.custo) || 0) * qty : soma), 0);
+}
+
+/**
+ * CD do teste de Ofício (engenhoqueiro) para ativar: 15 + custo da magia, +1 por PM de aprimoramento e +5 por ativação
+ * anterior no mesmo dia.
+ */
+export function cdDeAtivacao(engenhoca, pmDeAprimoramentos = 0) {
+	const custo = custoDaMagia(engenhoca);
+	const usos = ativacoesHoje(engenhoca);
+	const partes = [`15 + ${custo} PM da magia`];
+	if (pmDeAprimoramentos) partes.push(`${pmDeAprimoramentos} PM de aprimoramentos`);
+	if (usos) partes.push(`${5 * usos} por ${usos} ${usos > 1 ? "ativações" : "ativação"} hoje`);
+	return { cd: 15 + custo + pmDeAprimoramentos + 5 * usos, texto: partes.join(" + ") };
+}
+
+/** Ofício (engenhoqueiro) do personagem: a perícia do sistema ("enge") ou um ofício com esse nome; a treinada primeiro. */
+export function periciaDeEngenhoqueiro(actor) {
+	const pericias = actor?.system?.pericias ?? {};
+	const chaves = Object.keys(pericias).filter((k) => k === "enge" || normalizar(pericias[k]?.label).includes("engenhoqueiro"));
+	return chaves.find((k) => pericias[k]?.treinado && k === "enge") ?? chaves.find((k) => pericias[k]?.treinado) ?? chaves[0] ?? null;
 }

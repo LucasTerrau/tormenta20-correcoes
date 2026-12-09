@@ -58,8 +58,31 @@ export function tamanhoNatural(actor) {
 		.filter((e) => !e.isTemporary)
 		.flatMap((e) => mudancasDe(e).filter((c) => c.key === CAMPO_TAMANHO))
 		.sort((a, b) => (Number(a.priority) || 0) - (Number(b.priority) || 0));
-	for (const c of mudancas) t = aplicarMudancaDeTamanho(t, c);
+	// Como na preparação: categorias (raça, poder) primeiro, os passos (+1, -1) por cima.
+	for (const c of mudancas.filter((c) => !ehPasso(c))) t = aplicarMudancaDeTamanho(t, c);
+	for (const c of mudancas.filter(ehPasso)) t = aplicarMudancaDeTamanho(t, c);
 	return t;
+}
+
+/** Mudança que sobe ou desce categorias (número), em vez de dizer a categoria. */
+function ehPasso(change) {
+	const valor = String(change?.value ?? "").trim();
+	return change?.type !== "override" && !ORDEM.includes(valor) && Number.isFinite(Number(valor)) && Number(valor) !== 0;
+}
+
+/**
+ * Grandão (Heróis de Arton): conta como uma categoria maior para Furtividade, manobras, espaço ocupado e alcance
+ * natural. O efeito do compêndio só trazia a carga e o –2 de Furtividade; o espaço do token e a manobra vêm daqui.
+ */
+export const ehGrandao = (item) => item?.type === "poder" && /^grandao$/.test(String(item.name ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase());
+const temGrandao = (actor) => Boolean(actor?.items?.some?.(ehGrandao));
+
+/** Tamanho para espaço ocupado e manobras: o da ficha, uma categoria acima com Grandão. */
+export function tamanhoDoEspaco(actor) {
+	const t = actor?.system?.tracos?.tamanho ?? "med";
+	if (!temGrandao(actor)) return t;
+	const i = ORDEM.indexOf(t);
+	return i < 0 ? t : ORDEM[Math.min(ORDEM.length - 1, i + 1)];
 }
 
 const desarmado = (item) => /^ataque desarmado$/i.test(String(item?.name ?? "").trim());
@@ -122,7 +145,7 @@ const padrao = new Set(Object.values(QUADRADOS));
 
 async function sincronizarTokens(actor) {
 	if (!game.user.isActiveGM || !actor?.system?.tracos) return;
-	const lado = (a) => QUADRADOS[a?.system?.tracos?.tamanho];
+	const lado = (a) => QUADRADOS[tamanhoDoEspaco(a)];
 	// Token com tamanho fora da tabela (posto à mão pelo mestre) fica como está.
 	const precisa = (doc, alvo) => alvo && doc.width === doc.height && padrao.has(doc.width) && doc.width !== alvo;
 	const porCena = new Map();
@@ -159,12 +182,39 @@ export default {
 	hint: "O tamanho muda o dano do ataque desarmado e das armas naturais (Minúsculo um passo a menos, Grande e Enorme um a mais, Colossal dois) e, quando vem de magia como Alterar Tamanho, o das armas também; o token ocupa o espaço da Tabela 1-21 (Grande 2×2, Enorme 3×3, Colossal 6×6). JdA p. 106–107 e 143.",
 	init() {
 		// Mudança de tamanho que não é "override": número sobe ou desce categorias; categoria escrita vale como valor.
+		// Os passos (Alterar Tamanho: +1) entram depois de todas as categorias da fase. Antes, o +1 da magia (prioridade 0)
+		// vinha antes do "Grande" da raça (override, prioridade maior) e se perdia: um gigante com Alterar Tamanho
+		// continuava Grande. Achado pelo usuário em 09/12/2026.
 		wrap("CONFIG.ActiveEffect.documentClass.applyChange", function (wrapped, targetDoc, change, opcoes = {}, ...args) {
 			if (change?.key !== CAMPO_TAMANHO || change.type === "override" || targetDoc?.documentName !== "Actor") return wrapped(targetDoc, change, opcoes, ...args);
+			const pendentes = targetDoc._t20cPassosTamanho;
+			if (pendentes && opcoes.modifyTarget !== false && ehPasso(change)) {
+				pendentes.passos += Number(String(change.value).trim());
+				return {};
+			}
 			const atual = foundry.utils.getProperty(targetDoc, CAMPO_TAMANHO) ?? "med";
 			const novo = aplicarMudancaDeTamanho(atual, change);
 			if (opcoes.modifyTarget !== false) foundry.utils.setProperty(targetDoc, CAMPO_TAMANHO, novo);
 			return { [CAMPO_TAMANHO]: novo };
+		});
+		wrap("CONFIG.Actor.documentClass.prototype.applyActiveEffects", function (wrapped, phase, ...args) {
+			const pendentes = { passos: 0 };
+			this._t20cPassosTamanho = pendentes;
+			try {
+				return wrapped(phase, ...args);
+			} finally {
+				this._t20cPassosTamanho = null;
+				if (pendentes.passos) {
+					try {
+						const atual = foundry.utils.getProperty(this, CAMPO_TAMANHO) ?? "med";
+						const novo = aplicarMudancaDeTamanho(atual, { value: String(pendentes.passos) });
+						foundry.utils.setProperty(this, CAMPO_TAMANHO, novo);
+						foundry.utils.setProperty(this.overrides, CAMPO_TAMANHO, novo);
+					} catch (error) {
+						warn("Falha ao somar os passos de tamanho.", error);
+					}
+				}
+			}
 		});
 		wrap("CONFIG.Item.documentClass.prototype.prepareFinalAttributes", function (wrapped, ...args) {
 			try {
@@ -180,7 +230,7 @@ export default {
 		// Token posto na cena com o protótipo antigo (tamanho mudado antes desta correção): já nasce no espaço certo.
 		Hooks.on("preCreateToken", (token) => {
 			try {
-				const alvo = QUADRADOS[token.actor?.system?.tracos?.tamanho];
+				const alvo = token.actor ? QUADRADOS[tamanhoDoEspaco(token.actor)] : null;
 				if (alvo && token.width === token.height && padrao.has(token.width) && token.width !== alvo) token.updateSource({ width: alvo, height: alvo });
 			} catch (error) {
 				warn("Falha ao ajustar o token novo ao tamanho.", error);
@@ -194,7 +244,7 @@ export default {
 		Hooks.on("deleteActiveEffect", aoMudarEfeito);
 		// Raça, poder ou item equipado que traz o efeito de tamanho.
 		const aoMudarItem = (item) => {
-			if (item?.actor && item.effects?.some(mexeNoTamanho)) agendar(item.actor);
+			if (item?.actor && (item.effects?.some(mexeNoTamanho) || ehGrandao(item))) agendar(item.actor);
 		};
 		Hooks.on("createItem", aoMudarItem);
 		Hooks.on("updateItem", aoMudarItem);

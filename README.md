@@ -22,7 +22,7 @@ https://github.com/LucasTerrau/tormenta20-correcoes/releases/latest/download/mod
 
 As atualizações chegam pelo próprio Foundry.
 
-## Correções (91)
+## Correções (94)
 
 - 0 PV e morte
 - Aba Aprimoramentos em vagas
@@ -66,10 +66,12 @@ As atualizações chegam pelo próprio Foundry.
 - Doenças: exposição, teste do dia e cura
 - Editor de comportamentos de região
 - Efeitos antigos do Bestiário, Suplementos e NPCs importados
+- Efeitos com atributo usam o valor final
 - Efeitos de tokens sem vínculo expiram depois de recarregar
 - Efeitos de uso com descrição em texto puro
 - Efeitos de uso só nos itens escolhidos
 - Encantos com parte ativada (2 PM e afins)
+- Engenhocas do inventor
 - Escolhas de magia dos poderes
 - Escolhas de perícia e atributo dos poderes
 - Esotéricos empunhados e um por magia
@@ -90,6 +92,7 @@ As atualizações chegam pelo próprio Foundry.
 - Magias: pré-requisito e teto de círculo dos aprimoramentos
 - Magias: Truque não combina com outros aprimoramentos
 - Magimarcialista: cargas arcanas e marciais
+- Melhorias da arma fora da janela de ataque
 - Melhorias e materiais: preço, espaço e efeitos
 - Melhorias: limites e pré-requisitos
 - Menu do chat: aplicar dano, cura e mana

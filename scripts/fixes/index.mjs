@@ -15,7 +15,7 @@ import duracaoCondicoes from "./duracao-condicoes.mjs";
 import cdPersonagem from "./cd-personagem.mjs";
 import tamanhoArma from "./tamanho-arma.mjs";
 import tamanhoCriatura from "./tamanho-criatura.mjs";
-import melhoriasItens, { limitesMelhorias } from "./melhorias.mjs";
+import melhoriasItens, { limitesMelhorias, melhoriasNaArma } from "./melhorias.mjs";
 import abaAprimoramentos from "./aba-aprimoramentos.mjs";
 import aprimoramentosExtras from "./aprimoramentos-extras.mjs";
 import chanceDeFalha from "./chance-de-falha.mjs";
@@ -78,6 +78,8 @@ import conjurarArma from "./conjurar-arma.mjs";
 import sedeDeBatalha from "./sede-de-batalha.mjs";
 import usoPorNome from "./uso-por-nome.mjs";
 import criticoArmaNatural from "./critico-arma-natural.mjs";
+import engenhocas from "./engenhocas.mjs";
+import atributoNosEfeitos from "./atributo-nos-efeitos.mjs";
 
 /**
  * Lista de correções. Cada uma vira uma opção (ligada por padrão) nas configurações do módulo.
@@ -125,6 +127,7 @@ export const FIXES = [
 	tamanhoCriatura,
 	melhoriasItens,
 	limitesMelhorias,
+	melhoriasNaArma,
 	aprimoramentosExtras,
 	abaAprimoramentos,
 	chanceDeFalha,
@@ -169,5 +172,8 @@ export const FIXES = [
 	conjurarArma,
 	sedeDeBatalha,
 	usoPorNome,
-	criticoArmaNatural
+	criticoArmaNatural,
+	// Por último: embrulha o roll por dentro dos outros, para zerar o custo antes do sistema ler.
+	engenhocas,
+	atributoNosEfeitos
 ];

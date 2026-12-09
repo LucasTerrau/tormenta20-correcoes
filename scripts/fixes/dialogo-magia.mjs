@@ -2,12 +2,14 @@ import { aplicarAjustes, perdedoresDeUso } from "../acumulo/uso.mjs";
 import {
 	aumentosPorNivel,
 	calcularCusto,
+	cdDeAtivacao,
 	circuloExigido,
 	circuloMaximo,
 	conjurador,
 	limiteDeAumento,
 	limiteDeHabilidade,
-	normalizar
+	normalizar,
+	pmDosAprimoramentos
 } from "../magia/regras.mjs";
 import { warn, wrap } from "../util.mjs";
 
@@ -141,6 +143,13 @@ function prepararLinhas(app, root) {
 	}
 	const info = conjurador(item.actor, magia);
 	app._t20cConjurador = info;
+	// Inventor com a engenhoca cadastrada como magia arcana, divina ou universal: as regras de engenhoca só valem com o tipo certo.
+	if (info.classe === null && !info.engenhoca && ["arc", "div", "uni"].includes(magia.system?.tipo) && item.actor.items.some((i) => i.type === "poder" && normalizar(i.name) === "engenhoqueiro")) {
+		const dica = document.createElement("p");
+		dica.className = "t20c-dica-engenhoca hint";
+		dica.textContent = "Se isto é uma engenhoca, mude o Tipo da magia para Engenhoca (aba Detalhes da magia). Assim a ativação cobra só os aprimoramentos, até a sua Inteligência, e o cartão traz o teste de Ofício (engenhoqueiro).";
+		(root.querySelector("form") ?? root).append(dica);
+	}
 	if (!regras.circulo || info.circulo === null) return;
 	const maior = circuloMaximo(item.actor, magia);
 	for (const linha of linhas(app, root)) {
@@ -302,6 +311,10 @@ function atualizar(app, root) {
 
 	let erro = null;
 	const info = app._t20cConjurador;
+	if (regras.limite && info?.engenhoca && item.actor?.type === "character") {
+		erro = atualizarEngenhoca(app, root, escolhas);
+		return { erro, perdedores, ajustes };
+	}
 	// Fora de magias, o aviso só aparece quando há PM em jogo (um ataque comum não precisa dele).
 	const temPM = item?.type === "magia" || calcularCusto(item, []).total > 0 || todas.some((l) => Number(l.effect.system.abilityUse.custo) > 0);
 	if (regras.limite && info && temPM && item.actor?.type === "character") {
@@ -362,6 +375,33 @@ function atualizar(app, root) {
 		for (const botao of janela.querySelectorAll("button[data-button]")) botao.disabled = Boolean(erro);
 	}
 	return { erro, perdedores, ajustes };
+}
+
+/**
+ * Engenhoca (JdA p. 71): aprimoramentos da magia até a Inteligência; a janela mostra a CD do teste de ativação
+ * (15 + custo da magia + PM de aprimoramentos + 5 por ativação no mesmo dia). @returns {string|null} erro
+ */
+function atualizarEngenhoca(app, root, escolhas) {
+	const item = app.item;
+	const info = app._t20cConjurador;
+	const original = item.actor.items.get(item.id) ?? item;
+	const pm = pmDosAprimoramentos(item, escolhas);
+	const { cd, texto } = cdDeAtivacao(original, pm);
+	const campo = root.querySelector(".total-cost .cost");
+	let aviso = root.querySelector(".t20c-limite");
+	if (!aviso && campo) {
+		aviso = document.createElement("p");
+		aviso.className = "t20c-limite hint";
+		campo.closest(".form-group")?.after(aviso);
+	}
+	const erro = pm > info.limite ? `Aprimoramentos de ${pm} PM passam do limite da engenhoca: ${info.limite} PM, a sua Inteligência (JdA p. 71).` : null;
+	if (aviso) {
+		aviso.textContent = erro ?? `Engenhoca: aprimoramentos até ${info.limite} PM (Inteligência). Ativação: Ofício (engenhoqueiro) contra CD ${cd} (${texto}).`;
+		aviso.style.color = erro ? "var(--color-level-error, #c00)" : "";
+	}
+	const janela = root.closest(".app") ?? root;
+	for (const botao of janela.querySelectorAll("button[data-button]")) botao.disabled = Boolean(erro);
+	return erro;
 }
 
 /** Efeitos de uso que o sistema oferece numa rolagem de perícia ("skill") ou atributo ("ability"). */

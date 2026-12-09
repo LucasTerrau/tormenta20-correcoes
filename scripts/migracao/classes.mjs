@@ -19,8 +19,19 @@ function ehOItem(item, id) {
 	return origem === `Compendium.tormenta20.poderes.Item.${id}` || origem === `Compendium.tormenta20.poderes.${id}`;
 }
 
+// Fora da varredura das classes (achado na mesa de um amigo do usuário, 09/12/2026): estes efeitos valiam com qualquer
+// arma. En Garde e Touché pedem arma corpo a corpo leve ou ágil (JdA p. 48), Ataque Preciso uma arma numa mão e nada na
+// outra (p. 133), e Arsenal das Profundezas vale com azagaias, lanças e tridentes (devoto de Oceano).
+const REQUER_EXTRA = [
+	{ id: "IqJ3GFdasl7Q9h59", nome: "En Garde", efeito: "ouxTd4Gqy6ItBcIp", arma: "leveOuAgil" },
+	{ id: "IqJ3GFdasl7Q9h59", nome: "En Garde", efeito: "6djn8PYwO60K56ZM", arma: "leveOuAgil" },
+	{ id: "21SxkshTwQ9L3XPH", nome: "Touché", efeito: "wPLHfySzaYq9mSn1", arma: "leveOuAgil" },
+	{ id: "jbrgzDjAbJGdOEux", nome: "Ataque Preciso", efeito: "I7ZcFDrBbMxCsFTh", arma: "umaArma" },
+	{ id: "7tTutIetS7XoKEXp", nome: "Arsenal das Profundezas", efeito: "kxNj0ftgP5jLBlFi", soComArma: "lancaTridente" }
+];
+
 const POR_ID = new Map(CORRECOES.map((c) => [c.id, c]));
-const REQUER_POR_ITEM = REQUER.reduce((m, r) => m.set(r.id, [...(m.get(r.id) ?? []), r]), new Map());
+const REQUER_POR_ITEM = [...REQUER, ...REQUER_EXTRA].reduce((m, r) => m.set(r.id, [...(m.get(r.id) ?? []), r]), new Map());
 
 function correcaoDo(item) {
 	for (const [id, correcao] of POR_ID) if (ehOItem(item, id)) return correcao;
@@ -74,8 +85,8 @@ export function corrigirClasses(item, stats) {
 		const ef = item.effects?.find((e) => e._id === r.efeito);
 		if (!ef) continue;
 		const flags = (ef.flags ??= {})[MODULE_ID] ??= {};
-		const chave = r.arma ? "requerArma" : "requerArmadura";
-		const valor = r.arma ?? r.armadura;
+		const chave = r.soComArma ? "soComArma" : r.arma ? "requerArma" : "requerArmadura";
+		const valor = r.soComArma ?? r.arma ?? r.armadura;
 		if (flags[chave] === valor) continue;
 		flags[chave] = valor;
 		contar(stats, "classe-requer-equipamento");

@@ -329,3 +329,80 @@ export const limitesMelhorias = {
 		});
 	}
 };
+
+/**
+ * Melhorias e encantos de valor fixo (Certeira, Cruel, Precisa, Maciça, Dilacerante, Flamejante...) fazem parte da
+ * arma. O sistema os grava como efeitos de uso da própria arma, e a janela de ataque mostrava cada um como opção
+ * marcada, igual a um poder. Achado na mesa de um amigo do usuário (09/12/2026): ninguém sabia que a Precisa e a
+ * Maciça entravam no ataque, e a ficha ainda tinha o crítico mexido à mão. Agora essas linhas somem da janela e
+ * entram sempre, com uma linha dizendo o que já está somado. Ficam na janela os que custam PM, os de usar uma vez,
+ * os que não vêm marcados (Equilibrada, Harmonizada) e os de quantidade.
+ * Também reconhece as melhorias do formato antigo (antes da 1.6), que o sistema converteu num efeito com o nome da
+ * arma e o nome da melhoria na descrição.
+ */
+const CATEGORIAS_DE_MELHORIA = new Set(["improvement", "material", "enchantment", "curse", "innovation"]);
+const textoSemHtml = (html) => String(html ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
+/** Nome da melhoria do efeito (formato novo: o nome do efeito; antigo: a descrição), ou null se não for melhoria. */
+export function nomeDaMelhoriaDaArma(ef, arma) {
+	if (!ef || ef.parent !== arma) return null;
+	if (CATEGORIAS_DE_MELHORIA.has(ef.system?.upgrade?.type)) return ef.name;
+	if (ef.name !== arma.name) return null;
+	const nome = textoSemHtml(ef.description);
+	const conhecidas = new Set((CONFIG.upgradeEffects ?? []).map((u) => normal(u.name)));
+	return conhecidas.has(normal(nome)) ? nome : null;
+}
+
+/** Melhoria que vale sempre: efeito de uso da própria arma, já marcado, sem custo, sem quantidade e sem limite de uso. */
+export function ehMelhoriaFixaDaArma(ef, arma) {
+	if (arma?.type !== "arma" || !ef?.system?.onuse) return false;
+	const uso = ef.system.abilityUse ?? {};
+	const tipos = uso.types instanceof Set ? uso.types : new Set(uso.types ?? []);
+	if (!tipos.has("self") || uso.automatic !== true || uso.aumenta) return false;
+	if (Number(uso.custo)) return false;
+	if (ef.getFlag?.(MODULE_ID, "umaVezPorRodada")) return false;
+	return Boolean(nomeDaMelhoriaDaArma(ef, arma));
+}
+
+function esconderMelhoriasFixas(app, root) {
+	const item = app?.item;
+	if (!root || item?.type !== "arma") return;
+	const nomes = [];
+	for (const ef of item.applicableOnUseEffects ?? []) {
+		if (!ehMelhoriaFixaDaArma(ef, item)) continue;
+		const input = root.querySelector(`input[name='aprs.${ef.id}.aplica']`);
+		const li = input?.closest("li");
+		if (!li) continue;
+		if (input.type === "checkbox") input.checked = true;
+		else input.value = 1;
+		li.style.display = "none";
+		li.dataset.t20cMelhoriaFixa = "1";
+		nomes.push(nomeDaMelhoriaDaArma(ef, item));
+	}
+	if (!nomes.length) return;
+	const lista = root.querySelector(".aprimoramentos-list");
+	const grupo = lista?.closest(".form-group");
+	if (!grupo) return;
+	const visiveis = [...lista.querySelectorAll("li.item")].filter((li) => !li.classList.contains("items-header") && li.style.display !== "none");
+	if (!visiveis.length) lista.style.display = "none";
+	const aviso = document.createElement("p");
+	aviso.className = "notes t20c-melhorias-da-arma";
+	aviso.textContent = `Já somadas na arma: ${[...new Set(nomes)].join(", ")}.`;
+	grupo.prepend(aviso);
+	app.setPosition?.({ height: "auto" });
+}
+
+export const melhoriasNaArma = {
+	id: "melhoriasNaArma",
+	name: "Melhorias da arma fora da janela de ataque",
+	hint: "Certeira, Cruel, Precisa, Maciça, Dilacerante e as outras melhorias e encantos de valor fixo valem sempre no ataque com a arma, sem aparecer como opção a marcar. A janela diz quais já estão somadas. Vale também para as melhorias gravadas no formato antigo.",
+	init() {
+		Hooks.on("renderAbilityUseDialog", (app, html) => {
+			try {
+				esconderMelhoriasFixas(app, html instanceof HTMLElement ? html : html?.[0]);
+			} catch (error) {
+				warn("Falha ao juntar as melhorias da arma.", error);
+			}
+		});
+	}
+};

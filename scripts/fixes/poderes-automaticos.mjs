@@ -157,6 +157,8 @@ function armaAceita(effect, item) {
 	const tipo = effect.getFlag?.(MODULE_ID, "soComArma");
 	if (!tipo) return true;
 	if (tipo === "espada") return ehEspada(item);
+	// Arsenal das Profundezas: "azagaias, lanças e tridentes".
+	if (tipo === "lancaTridente") return item?.type === "arma" && /\b(azagaia|lanca|tridente)/.test(String(item.name ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase());
 	// Arma de ataque à distância (o teste é de Pontaria).
 	if (tipo === "distancia") return item?.type === "arma" && item.system?.rolls?.find((r) => r.type === "ataque")?.parts?.[1]?.[0] === "pont";
 	return true;

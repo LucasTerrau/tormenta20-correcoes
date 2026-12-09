@@ -1,5 +1,6 @@
 import { MODULE_ID } from "../constants.mjs";
 import { modoDoChat, warn, wrap } from "../util.mjs";
+import { tamanhoDoEspaco } from "./tamanho-criatura.mjs";
 
 /**
  * Regras de testes e iniciativa (JdA p. 220–222, 231, 234):
@@ -16,7 +17,8 @@ import { modoDoChat, warn, wrap } from "../util.mjs";
  */
 const OPCAO_MANOBRA = { id: "t20cManobra00000", name: "Manobra (teste oposto)", descricao: "Agarrar, derrubar, desarmar, empurrar ou quebrar: teste oposto contra o Luta do alvo, com o modificador de tamanho (p. 234)." };
 const TAMANHO_MANOBRA = { min: -5, peq: -2, med: 0, gra: 2, eno: 5, col: 10 };
-const tamanhoNaManobra = (actor) => TAMANHO_MANOBRA[actor?.system?.tracos?.tamanho] ?? 0;
+// Grandão conta uma categoria acima na manobra (tamanhoDoEspaco).
+const tamanhoNaManobra = (actor) => TAMANHO_MANOBRA[actor ? tamanhoDoEspaco(actor) : "med"] ?? 0;
 
 const OPOSTOS = { enga: "refl", inti: "vont" };
 const shift = () => ({ shiftKey: game.settings.get("tormenta20", "UsageConfig") === "default" });
