@@ -1,0 +1,10 @@
+<div class="form-group upgrade-slot{{#if vaga.bloqueada}} bloqueada{{/if}}">
+	<label>{{vaga.rotulo}}</label>
+	<div class="form-fields">
+		<select name="{{vaga.name}}" {{#if vaga.bloqueada}}disabled{{/if}}>
+			{{selectOptions vaga.opcoes selected=vaga.valor blank="—"}}
+		</select>
+		{{#if vaga.etiqueta}}<span class="etiqueta">{{vaga.etiqueta}}</span>{{/if}}
+		{{#if vaga.descricao}}<i class="fa-solid fa-circle-info" data-tooltip="{{vaga.descricao}}" data-tooltip-class="upgrade-tooltip"></i>{{/if}}
+	</div>
+</div>

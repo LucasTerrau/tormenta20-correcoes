@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../constants.mjs";
+import { sistemaResolve } from "../util.mjs";
 
 /**
  * Regras de conjuração do Tormenta20 JdA usadas pelas correções de magia.
@@ -366,6 +367,9 @@ export function reduzAMetade(effect) {
  * @param {{effect, qty}[]} escolhas
  */
 export function calcularCusto(item, escolhas) {
+	// Sistema com o custo único (fork): a mesma conta que a janela mostra e o uso cobra.
+	const doSistema = globalThis.tormenta20?.rules?.custo?.custoDoUso;
+	if (doSistema && sistemaResolve("custoUnico")) return doSistema(item, escolhas);
 	const base = Number(item.system.ativacao?.custo) || 0;
 	let soma = base;
 	let truque = false;

@@ -22,9 +22,10 @@ https://github.com/LucasTerrau/tormenta20-correcoes/releases/latest/download/mod
 
 As atualizações chegam pelo próprio Foundry.
 
-## Correções (89)
+## Correções (90)
 
 - 0 PV e morte
+- Aba Aprimoramentos em vagas
 - Acúmulo de bônus pela regra do livro
 - Alimentação: pratos especiais
 - Aprimoramento de 0 PM não vira Truque

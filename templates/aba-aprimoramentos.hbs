@@ -1,0 +1,55 @@
+{{!-- Aba Aprimoramentos em vagas (tormenta20-correcoes, correção abaAprimoramentos). Igual à do fork do sistema. --}}
+<div class="tab enhancements" data-group="primary" data-tab="enhancements">
+	{{#with aprimoramentos as |ap|}}
+		{{#if ap.temMelhorias}}
+			<fieldset class="upgrade-slots">
+				<legend>Material e melhorias <span class="contagem">{{ap.contagem.melhorias}}/4</span></legend>
+				{{#each ap.materiais as |vaga|}}
+					{{> "t20c.vaga-aprimoramento" vaga=vaga}}
+				{{/each}}
+				{{#each ap.melhorias as |vaga|}}
+					{{> "t20c.vaga-aprimoramento" vaga=vaga}}
+				{{/each}}
+				{{#if ap.ocupadaPeloMaterial}}
+					<div class="form-group upgrade-slot ocupada">
+						<label>{{ap.ocupadaPeloMaterial.rotulo}}</label>
+						<div class="form-fields"><span class="hint">{{ap.ocupadaPeloMaterial.texto}}</span></div>
+					</div>
+				{{/if}}
+			</fieldset>
+		{{/if}}
+
+		{{#if ap.temEncantos}}
+			<fieldset class="upgrade-slots">
+				<legend>Encantos <span class="contagem">{{ap.contagem.encantos}}/3</span></legend>
+				{{#if ap.especifico}}<p class="hint">Itens mágicos específicos não recebem encantos.</p>{{/if}}
+				{{#each ap.encantos as |vaga|}}
+					{{> "t20c.vaga-aprimoramento" vaga=vaga}}
+				{{/each}}
+			</fieldset>
+		{{/if}}
+
+		{{#if (or ap.temMelhorias ap.temEncantos)}}
+			<div class="upgrade-summary">
+				<span>{{ap.resumo.preco}}</span>
+				<span>{{ap.resumo.cd}}</span>
+			</div>
+			{{#each ap.problemas as |texto|}}
+				<p class="upgrade-problem"><i class="fa-solid fa-triangle-exclamation"></i> {{texto}}</p>
+			{{/each}}
+		{{/if}}
+	{{/with}}
+
+	{{#if upgrades.curse.length}}
+		{{formGroup schema.fields.upgrades.fields.curse value=system.upgrades.curse options=upgrades.curse localize=true}}
+	{{/if}}
+	{{#if upgrades.innovation.length}}
+		{{formGroup schema.fields.upgrades.fields.innovation value=system.upgrades.innovation options=upgrades.innovation localize=true}}
+	{{/if}}
+
+	<details class="upgrade-advanced">
+		<summary>Avançado</summary>
+		<p class="hint">As opções seguem o tipo do item. Marque tipos aqui só para itens fora do comum.</p>
+		{{formGroup schema.fields.upgrades.fields.itemType value=system.upgrades.itemType type="checkboxes" stacked=true localize=true}}
+	</details>
+</div>

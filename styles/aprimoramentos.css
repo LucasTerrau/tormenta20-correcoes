@@ -1,0 +1,69 @@
+/* Aba Aprimoramentos em vagas (correção abaAprimoramentos). Mesmo estilo de less/items.less do fork do sistema. */
+.tormenta20.sheet.item .sheet-body .tab.enhancements fieldset.upgrade-slots {
+  min-width: 0;
+  margin: 6px 0;
+  padding: 4px 8px 6px;
+}
+.tormenta20.sheet.item .sheet-body .tab.enhancements fieldset.upgrade-slots legend {
+  font-weight: bold;
+}
+.tormenta20.sheet.item .sheet-body .tab.enhancements fieldset.upgrade-slots legend .contagem {
+  font-weight: normal;
+  opacity: 0.7;
+  margin-left: 4px;
+}
+.tormenta20.sheet.item .sheet-body .tab.enhancements .upgrade-slot {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: center;
+  margin: 2px 0;
+}
+.tormenta20.sheet.item .sheet-body .tab.enhancements .upgrade-slot .form-fields {
+  gap: 6px;
+  min-width: 0;
+}
+.tormenta20.sheet.item .sheet-body .tab.enhancements .upgrade-slot .form-fields select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.tormenta20.sheet.item .sheet-body .tab.enhancements .upgrade-slot .form-fields i {
+  flex: 0 0 auto;
+  opacity: 0.6;
+  cursor: help;
+}
+.tormenta20.sheet.item .sheet-body .tab.enhancements .upgrade-slot .etiqueta {
+  flex: 0 0 auto;
+  font-size: 12px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.08);
+  white-space: nowrap;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tormenta20.sheet.item .sheet-body .tab.enhancements .upgrade-slot.bloqueada label,
+.tormenta20.sheet.item .sheet-body .tab.enhancements .upgrade-slot.ocupada label {
+  opacity: 0.55;
+}
+.tormenta20.sheet.item .sheet-body .tab.enhancements .upgrade-slot.ocupada .hint {
+  font-style: italic;
+}
+.tormenta20.sheet.item .sheet-body .tab.enhancements .upgrade-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 6px 2px;
+  font-size: 13px;
+}
+.tormenta20.sheet.item .sheet-body .tab.enhancements .upgrade-problem {
+  margin: 2px;
+  color: #9b1c1c;
+}
+.tormenta20.sheet.item .sheet-body .tab.enhancements details.upgrade-advanced {
+  margin-top: 8px;
+}
+.tormenta20.sheet.item .sheet-body .tab.enhancements details.upgrade-advanced summary {
+  cursor: pointer;
+  opacity: 0.75;
+}

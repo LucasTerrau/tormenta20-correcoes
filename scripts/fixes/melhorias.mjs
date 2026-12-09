@@ -1,6 +1,7 @@
 import { MODULE_ID } from "../constants.mjs";
 import { calcularCusto } from "../magia/regras.mjs";
-import { warn, wrap } from "../util.mjs";
+import { contarEncantos, contarMelhorias, ENCANTO_CD, ENCANTO_PRECO, MATERIAIS, MELHORIA_PRECO, normal, problemas } from "../melhorias/regras.mjs";
+import { sistemaResolve, warn, wrap } from "../util.mjs";
 
 /**
  * Melhorias, materiais especiais e encantos dos itens (JdA p. 164–167 e 333–339; Dúvidas Frequentes v1.2):
@@ -21,38 +22,8 @@ import { warn, wrap } from "../util.mjs";
  * O sistema copiava os efeitos das melhorias para o item e não mudava o preço, não conferia limite nem
  * pré-requisito, e deixava Equilibrada como +2 em qualquer ataque.
  */
-export const MELHORIA_PRECO = [0, 300, 3000, 9000, 18000];
 export const MELHORIA_CD = [0, 5, 10, 15, 20];
-export const ENCANTO_PRECO = [0, 18000, 36000, 72000];
-export const ENCANTO_CD = [0, 10, 15, 20];
-
-/**
- * Preço adicional dos materiais especiais (JdA Tabela 3-9; casco de monstro, lanajuste e prata: Ameaças de Arton
- * Tabela 3-4). Couraça de kaiju, couro de bulette, cristal de sol, pena de kraken e quitina não têm preço no livro
- * (não são vendidos).
- */
-export const MATERIAIS = {
-	"aco-rubi": { arma: 6000, armaduraLeve: 3000, armaduraPesada: 6000, escudo: 3000, esoterico: 6000 },
-	adamante: { arma: 3000, armaduraLeve: 6000, armaduraPesada: 18000, escudo: 6000, esoterico: 3000 },
-	"gelo eterno": { arma: 600, armaduraLeve: 1500, armaduraPesada: 3000, escudo: 1500, esoterico: 3000 },
-	"madeira tollon": { arma: 1500, escudo: 1500, esoterico: 1500 },
-	"materia vermelha": { arma: 1500, armaduraLeve: 6000, armaduraPesada: 18000, escudo: 6000, esoterico: 3000 },
-	mitral: { arma: 1500, armaduraLeve: 1500, armaduraPesada: 12000, escudo: 1500, esoterico: 3000 },
-	"casco de monstro": { arma: 750, armaduraLeve: 750, armaduraPesada: 6000, escudo: 750, esoterico: 6000 },
-	lanajuste: { arma: 600, armaduraLeve: 1500, armaduraPesada: 3000, escudo: 1500, esoterico: 3000 },
-	prata: { arma: 600, armaduraLeve: 1500, armaduraPesada: 3000, escudo: 1500, esoterico: 400 }
-};
-
-/** Encantos que contam como dois, com o pré-requisito que já está dentro da conta. */
-const DOIS_ENCANTOS = { energetica: "formidavel", magnifica: "formidavel", lancinante: "dilacerante", guardiao: "defensor" };
-
-export const normal = (t) =>
-	String(t ?? "")
-		.normalize("NFD")
-		.replace(/[̀-ͯ]/g, "")
-		.toLowerCase()
-		.replace(/\s*\((arma|armadura|escudo|esoterico)\)\s*$/, "")
-		.trim();
+export { contarEncantos, contarMelhorias, ENCANTO_CD, ENCANTO_PRECO, MATERIAIS, MELHORIA_PRECO, normal };
 
 /** Classe do item para a Tabela 3-9. */
 export function classeDoItem(item) {
@@ -88,20 +59,6 @@ function upgradesDasListas(listas) {
 
 const temChave = (lista, chave) => lista.some((x) => x.chave === chave);
 
-/** Número de melhorias: material especial conta como uma (com ou sem a melhoria "Material Especial" marcada). */
-export function contarMelhorias(u) {
-	const semMarcador = u.melhorias.filter((m) => m.chave !== "material especial").length;
-	const marcador = temChave(u.melhorias, "material especial") ? 1 : 0;
-	return semMarcador + Math.max(u.materiais.length, marcador);
-}
-
-/** Número de encantos: os quatro "duplos" contam dois, com o pré-requisito dentro. */
-export function contarEncantos(u) {
-	const chaves = u.encantos.map((e) => e.chave);
-	const absorvidos = new Set(chaves.filter((c) => DOIS_ENCANTOS[c]).map((c) => DOIS_ENCANTOS[c]));
-	return chaves.reduce((n, c) => n + (DOIS_ENCANTOS[c] ? 2 : absorvidos.has(c) ? 0 : 1), 0);
-}
-
 export function precoDoMaterial(u, classe) {
 	return u.materiais.reduce((s, m) => s + (MATERIAIS[m.chave]?.[classe] ?? 0), 0);
 }
@@ -125,33 +82,14 @@ export function precoSemMelhorias(item) {
 
 /* -------------------------------------------- limites */
 
+/** O item, no que as regras de melhorias olham. */
+export function contextoDoItem(item) {
+	return { tipo: item?.type, subtipo: item?.system?.tipo, proposito: item?.system?.proposito, nome: item?.name, especifico: ehEspecificoPelaOrigem(item) };
+}
+
 /** O que impede a lista de melhorias deste item, pelo livro. @returns {string[]} */
 export function problemasDasMelhorias(item, u) {
-	const erros = [];
-	const n = contarMelhorias(u);
-	if (n > 4) erros.push(`no máximo quatro melhorias (material especial conta como uma); ficaria com ${n}`);
-	// Prata é banho (Ameaças de Arton p. 400): pode ir junto com outro material, cada um contando como melhoria.
-	if (u.materiais.filter((m) => m.chave !== "prata").length > 1) erros.push("só um material especial por item (a prata, que é banho, pode ir junto de outro)");
-	const tem = (c) => temChave(u.melhorias, c);
-	if (tem("pungente") && !tem("certeira")) erros.push("Pungente exige Certeira");
-	if (tem("atroz") && !tem("cruel")) erros.push("Atroz exige Cruel");
-	if (tem("sob medida") && !tem("ajustada")) erros.push("Sob Medida exige Ajustada");
-	if (tem("harmonizada") && n < 2) erros.push("Harmonizada exige outra melhoria");
-	if (tem("precisa") && tem("macica")) erros.push("uma arma não pode ser precisa e maciça");
-	if (tem("reforcada") && tem("delicada")) erros.push("um item não pode ser reforçado e delicado");
-	if ((tem("delicada") || tem("selada")) && item.type === "equipamento" && item.system?.tipo !== "pesada") erros.push("Delicada e Selada só em armadura pesada");
-	if (tem("mira telescopica") && item.type === "arma" && (item.system?.proposito !== "disparo" || /funda/i.test(item.name ?? ""))) erros.push("Mira Telescópica só em arma de disparo (exceto fundas)");
-	const ne = contarEncantos(u);
-	if (u.encantos.length && ehEspecificoPelaOrigem(item)) erros.push("itens específicos não recebem encantos");
-	if (ne > 3) erros.push(`no máximo três encantos; ficaria com ${ne} (Energética, Magnífica, Lancinante e Guardião contam dois)`);
-	const encanto = (c) => temChave(u.encantos, c);
-	for (const [duplo, requisito] of Object.entries(DOIS_ENCANTOS)) {
-		if (encanto(duplo) && !encanto(requisito)) {
-			const nome = u.encantos.find((e) => e.chave === duplo)?.nome ?? duplo;
-			erros.push(`${nome} exige ${requisito === "formidavel" ? "Formidável" : requisito === "dilacerante" ? "Dilacerante" : "Defensor"}`);
-		}
-	}
-	return erros;
+	return problemas(contextoDoItem(item), u);
 }
 
 const CATEGORIAS = ["improvement", "material", "enchantment"];
@@ -308,7 +246,7 @@ export default {
 			try {
 				if (comManobra()) lista = lista.filter((ef) => !(ehDaMelhoria(ef, "equilibrada") && ef.parent === this));
 				const tollon = this.effects.some((e) => ehDaMelhoria(e, "madeira tollon"));
-				if (!tollon) return lista;
+				if (!tollon || sistemaResolve("custoUnico")) return lista;
 				const outraReducao = (Number(this.actor.system?.modificadores?.custoPM) || 0) < 0;
 				return lista
 					.filter((ef) => !ehDaMelhoria(ef, "harmonizada") && !ehDaMelhoria(ef, "madeira tollon"))
@@ -336,6 +274,7 @@ export default {
 		// Harmonizada (opção –1 PM): só vale se alguma habilidade marcada custa 2 PM ou mais, e não soma com outra
 		// redução. Acertado na janela de uso, antes de o sistema somar o custo e decidir se cobra PM.
 		Hooks.on("renderAbilityUseDialog", (app, html) => {
+			if (sistemaResolve("custoUnico")) return;
 			try {
 				prepararHarmonizada(app, html instanceof HTMLElement ? html : html?.[0]);
 			} catch (error) {

@@ -16,6 +16,7 @@ import cdPersonagem from "./cd-personagem.mjs";
 import tamanhoArma from "./tamanho-arma.mjs";
 import tamanhoCriatura from "./tamanho-criatura.mjs";
 import melhoriasItens, { limitesMelhorias } from "./melhorias.mjs";
+import abaAprimoramentos from "./aba-aprimoramentos.mjs";
 import chanceDeFalha from "./chance-de-falha.mjs";
 import poderesAutomaticos from "./poderes-automaticos.mjs";
 import { bonusDeUso, circuloMinimo, limitePM, truqueExclusivo } from "./dialogo-magia.mjs";
@@ -123,6 +124,7 @@ export const FIXES = [
 	tamanhoCriatura,
 	melhoriasItens,
 	limitesMelhorias,
+	abaAprimoramentos,
 	chanceDeFalha,
 	poderesAutomaticos,
 	cdNpc,

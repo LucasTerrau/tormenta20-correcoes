@@ -291,6 +291,14 @@ function atualizar(app, root) {
 	const custo = calcularCusto(item, escolhas);
 	const campo = root.querySelector(".total-cost .cost");
 	if (campo) campo.value = custo.total;
+	const detalhe = root.querySelector(".total-cost .cost-detail");
+	const descrever = globalThis.tormenta20?.rules?.custo?.descreverCusto;
+	if (detalhe && descrever && custo.linhas) {
+		const partes = custo.linhas.length > 1 || custo.reducao || custo.truque ? [descrever(custo)] : [];
+		for (const i of custo.ignoradas ?? []) partes.push(`${i.nome} não reduz: ${i.motivo}.`);
+		detalhe.textContent = partes.join(" ");
+		detalhe.hidden = !partes.length;
+	}
 
 	let erro = null;
 	const info = app._t20cConjurador;

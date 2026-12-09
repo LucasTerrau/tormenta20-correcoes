@@ -3,7 +3,7 @@ import { FIXES } from "./fixes/index.mjs";
 import { registrarOpcionais } from "./opcionais/config.mjs";
 import { JanelaOpcionais } from "./opcionais/janela.mjs";
 import { iniciarOpcionais, prontoOpcionais } from "./opcionais/index.mjs";
-import { log, warn } from "./util.mjs";
+import { log, sistemaResolve, warn } from "./util.mjs";
 
 const active = [];
 
@@ -11,9 +11,10 @@ Hooks.once("init", () => {
 	if (game.system.id !== "tormenta20") return;
 
 	for (const fix of FIXES) {
+		const resolvida = sistemaResolve(fix.id);
 		game.settings.register(MODULE_ID, fix.id, {
-			name: fix.name,
-			hint: fix.hint,
+			name: resolvida ? `${fix.name} (resolvida pelo sistema)` : fix.name,
+			hint: resolvida ? `O sistema instalado já faz isso; a correção fica desligada. ${fix.hint ?? ""}` : fix.hint,
 			scope: "world",
 			config: true,
 			type: Boolean,
@@ -28,7 +29,12 @@ Hooks.once("init", () => {
 		return;
 	}
 
+	const resolvidas = [];
 	for (const fix of FIXES) {
+		if (sistemaResolve(fix.id)) {
+			resolvidas.push(fix.id);
+			continue;
+		}
 		if (!game.settings.get(MODULE_ID, fix.id)) continue;
 		try {
 			fix.init?.();
@@ -38,6 +44,7 @@ Hooks.once("init", () => {
 		}
 	}
 	log(`Correções ativas: ${active.map((f) => f.id).join(", ") || "nenhuma"}`);
+	if (resolvidas.length) log(`Resolvidas pelo sistema: ${resolvidas.join(", ")}`);
 	try {
 		iniciarOpcionais();
 	} catch (error) {

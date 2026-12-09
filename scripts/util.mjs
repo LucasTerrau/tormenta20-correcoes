@@ -1,5 +1,14 @@
 import { LEGACY_USE_TYPES, MODULE_ID } from "./constants.mjs";
 
+/**
+ * O fork do sistema (Desenvolvimento/tormenta20-sistema) avisa no system.json, em flags.tormenta20Fork.resolve, o
+ * que já resolve: ids de correções inteiras ou partes (ex.: "custoUnico"). No sistema oficial a lista não existe.
+ */
+export function sistemaResolve(chave) {
+	const lista = game.system?.flags?.tormenta20Fork?.resolve;
+	return Array.isArray(lista) && lista.includes(chave);
+}
+
 export function log(...args) {
 	console.log(`${MODULE_ID} |`, ...args);
 }

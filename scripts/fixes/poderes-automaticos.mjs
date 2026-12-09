@@ -1,7 +1,7 @@
 import { MODULE_ID } from "../constants.mjs";
 import { aprimoramentosAplicados, equipado } from "../magia/regras.mjs";
 import { ehEspada } from "./proficiencia.mjs";
-import { registrarCondicao, warn, wrap } from "../util.mjs";
+import { registrarCondicao, sistemaResolve, warn, wrap } from "../util.mjs";
 
 /**
  * Poderes dos suplementos que traziam a nota "faça manualmente" e precisam de código (os que se resolvem
@@ -283,9 +283,21 @@ export default {
 		wrap("CONFIG.Item.documentClass.prototype._allApplicableOnUseEffects", function (wrapped, ...args) {
 			return wrapped(...args).filter((ef) => !semEquipamentoExigido(ef) && armaAceita(ef, this));
 		});
+		// Língua Afiada: Audácia custa 1 PM a menos nas perícias da língua. Com o custo único do sistema, entra como redução
+		// (a janela mostra, o uso cobra e não acumula com outra redução).
+		Hooks.on("tormenta20.custoDoUso", (item, dados, escolhas) => {
+			try {
+				if (item?.type !== "pericia" || !PERICIAS_DA_LINGUA.has(item.name) || !item.actor?.items.some((i) => i.name === "Língua Afiada")) return;
+				const audacia = item.actor.items.getName("Audácia")?.effects.find((e) => e.system?.onuse);
+				if (audacia && escolhas.some((e) => e.effect?.id === audacia.id && Number(e.qty) > 0)) dados.passivas.push({ nome: "Língua Afiada", valor: 1, porHabilidade: false, custoMinimo: 2 });
+			} catch (error) {
+				warn("Falha ao aplicar a Língua Afiada.", error);
+			}
+		});
 		wrap("tormenta20.applications.AbilityUseDialog.create", async function (wrapped, item, ...args) {
 			const resultado = await wrapped(item, ...args);
 			try {
+				if (sistemaResolve("custoUnico")) return resultado;
 				if (resultado && item?.type === "pericia" && PERICIAS_DA_LINGUA.has(item.name) && item.actor?.items.some((i) => i.name === "Língua Afiada")) {
 					const audacia = item.actor.items.getName("Audácia")?.effects.find((e) => e.system?.onuse);
 					const custo = Number(item.system?.ativacao?.custo);
