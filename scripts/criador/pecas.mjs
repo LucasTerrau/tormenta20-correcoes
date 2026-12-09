@@ -167,16 +167,71 @@ const GERAIS_COMUNS = new Set(["combate", "destino", "magia", "tormenta", "grupo
 /** Montarias e parceiros ficam como "poder geral" nos compêndios, mas vêm de habilidades, não se escolhem. */
 const NAO_ESCOLHIVEIS = new Set(["montaria", "parceiro", "parceiros"]);
 
-/** Poderes gerais que o personagem pode pegar: os comuns e os da própria raça. */
+/**
+ * Aumento de Atributo (JdA p. 41 e na lista de poderes de cada classe): no sistema são poderes de classe com subtipo
+ * "Geral", um por atributo ("Aumento de Atributo (Força)"…), que valem para todas as classes. O "Aumento de Atributo"
+ * sem atributo não tem efeito e fica de fora.
+ */
+export const ehAumentoDeAtributo = (p) => p?.system?.tipo === "classe" && normalizar(p.system?.subtipo) === "geral" && /^aumento de atributo \(.+\)$/.test(normalizar(p.name));
+
+/** Patamar do nível de personagem (JdA p. 35): iniciante 1–4, veterano 5–10, campeão 11–16, lenda 17–20. */
+export const patamar = (nivel) => (nivel <= 4 ? "iniciante" : nivel <= 10 ? "veterano" : nivel <= 16 ? "campeão" : "lenda");
+
+/**
+ * "Você pode escolher este poder várias vezes, mas apenas uma vez por patamar para um mesmo atributo" (JdA p. 41).
+ * Confere pelo nível anotado no item quando os assistentes o dão; o que foi posto à mão, sem a anotação, não conta.
+ * @returns {string|null} o motivo, se não pode
+ */
+export function aumentoRepetidoNoPatamar(actor, item, nivel) {
+	if (!ehAumentoDeAtributo(item)) return null;
+	const nome = normalizar(item.name);
+	const repetido = actor.items.some((i) => normalizar(i.name) === nome && patamar(Number(i.getFlag?.("tormenta20-correcoes", "aumentoNoNivel")) || 0) === patamar(nivel) && Number(i.getFlag?.("tormenta20-correcoes", "aumentoNoNivel")) > 0);
+	return repetido ? `${item.name} já foi escolhido neste patamar (${patamar(nivel)}); só uma vez por patamar para o mesmo atributo (JdA p. 41).` : null;
+}
+
+/**
+ * Subtipos de poder de classe que pertencem a uma classe de outro nome. Os poderes do Treinador (Heróis de Arton) vêm no
+ * compêndio com o subtipo "Melhor Amigo" (o nome da habilidade), e nenhum aparecia para escolher.
+ */
+const SUBTIPOS_DA_CLASSE = { treinador: ["melhor amigo"] };
+export const subtiposDaClasse = (nome) => {
+	const n = normalizar(nome);
+	return [n, ...(SUBTIPOS_DA_CLASSE[n] ?? [])];
+};
+
+/**
+ * Subtipos que os poderes de raça usam no compêndio para esta raça (Tabela 1-22, Heróis de Arton p. 85). As raças vêm
+ * como "Nagah (Macho)", "Moreau - Herança do Lobo", "Aggelus" e "Sulfure", e os poderes como "Nagah", "Moreau do Lobo" e
+ * "Suraggel": sem a ponte, esses poderes não apareciam.
+ */
+function subtiposDaRaca(raca) {
+	const n = normalizar(raca);
+	const base = n.replace(/\s*\(.*\)\s*$/, "").trim();
+	const s = new Set([n, base]);
+	const moreau = n.match(/^moreau\s*-\s*heranca\s+(d[aoe]s?)\s+(.+)$/);
+	if (moreau) s.add(`moreau ${moreau[1]} ${moreau[2]}`);
+	if (["aggelus", "sulfure"].includes(base)) s.add("suraggel");
+	return s;
+}
+
+/** Poderes de raça sem subtipo no compêndio, com a raça da Tabela 1-22. */
+const RACA_SEM_SUBTIPO = { "soco foguete": ["golem"] };
+
+/**
+ * Poderes gerais que o personagem pode pegar: os comuns, os da própria raça (com as variantes, como "qareen de luz") e os
+ * de raça marcados "Várias" na Tabela 1-22, que valem para qualquer raça que cumpra o pré-requisito.
+ */
 export function poderesGerais(c, raca) {
-	const minha = normalizar(raca);
+	const minhas = raca ? subtiposDaRaca(raca) : new Set();
 	return c.poderes
 		.filter((p) => {
 			if (p.system?.tipo !== "geral") return false;
 			const sub = normalizar(p.system?.subtipo);
 			if (NAO_ESCOLHIVEIS.has(sub)) return false;
-			// Da própria raça, inclusive as variantes ("qareen de luz", "moreau do lobo").
-			return GERAIS_COMUNS.has(sub) || (Boolean(minha) && (sub === minha || sub.startsWith(`${minha} `)));
+			if (GERAIS_COMUNS.has(sub) || sub === "varias") return true;
+			if (!minhas.size) return false;
+			if (!sub) return (RACA_SEM_SUBTIPO[normalizar(p.name)] ?? []).some((r) => minhas.has(r));
+			return [...minhas].some((r) => sub === r || sub.startsWith(`${r} `));
 		})
 		.sort((a, b) => a.name.localeCompare(b.name));
 }

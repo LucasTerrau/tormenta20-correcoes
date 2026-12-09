@@ -6,8 +6,8 @@ Módulo para o Foundry VTT que corrige bugs do sistema **Tormenta20** para ele s
 
 ## Requisitos
 
-- **Foundry VTT v14** (testado no build 367). Não funciona na v13.
-- **Sistema Tormenta20 1.6.5 ou 1.6.7** (conferido nas duas).
+- **Foundry VTT v14** (testado no build 369). Não funciona na v13.
+- **Sistema Tormenta20 1.6.7.** A 1.6.5 não é mais conferida.
 - **libWrapper** (o Foundry instala junto).
 
 Se você joga na v13 e não quer migrar as mesas, dá para ter as duas versões instaladas, cada uma com sua pasta de dados (atalho com `--dataPath="..."`). Faça backup antes: abrir um mundo na v14 converte os dados e não tem volta.
@@ -22,7 +22,7 @@ https://github.com/LucasTerrau/tormenta20-correcoes/releases/latest/download/mod
 
 As atualizações chegam pelo próprio Foundry.
 
-## Correções (74)
+## Correções (86)
 
 - 0 PV e morte
 - Acúmulo de bônus pela regra do livro
@@ -40,13 +40,18 @@ As atualizações chegam pelo próprio Foundry.
 - CD de personagem: bônus e atributo da classe
 - CD própria de cada habilidade de NPC
 - Chance de falha e invisibilidade no ataque
+- Classes do Guia de NPCs
 - Combinações
 - Combinações do Lutador: contagem automática
 - Condição pelo chat rola a resistência
 - Condições aplicadas por nome
 - Condições do cartão com a duração da habilidade
+- Condições em mundo novo (sistema 1.6.5)
 - Condições que pioram ao se repetir
 - Confuso rola o d6; Sobrecarregado se atualiza
+- Conjurar Arma, Moldar Sombra e Arsenal de Allihanna criam o item
+- Convocações vão para a cena
+- Crítico das armas naturais
 - Cura acelerada no início do turno
 - Custo de PM: conferência e mínimo de 1 PM
 - Dados quebrados dos compêndios
@@ -55,16 +60,21 @@ As atualizações chegam pelo próprio Foundry.
 - Defesa: só um item além de armadura e escudo
 - Descanso pelas contas do livro
 - Dilacerante e Lancinante no crítico
+- Distinções: admissão e poderes
 - Doenças: exposição, teste do dia e cura
 - Editor de comportamentos de região
 - Efeitos antigos do Bestiário, Suplementos e NPCs importados
 - Efeitos de tokens sem vínculo expiram depois de recarregar
 - Efeitos de uso com descrição em texto puro
+- Efeitos de uso só nos itens escolhidos
 - Encantos com parte ativada (2 PM e afins)
 - Escolhas de magia dos poderes
+- Escolhas de perícia e atributo dos poderes
 - Esotéricos empunhados e um por magia
+- Espírito Animal
 - Fabricação: Preparar Poção, Escrever Pergaminho e botão Fabricar
 - Habilidades da classe ao subir de nível
+- Habilidades de criatura: duração em rodadas rolada no cartão
 - Imunidade a condição vinda de efeito
 - Iniciativa, escolher 10/20, testes opostos e manobras
 - Investida (–2 na Defesa)
@@ -81,6 +91,7 @@ As atualizações chegam pelo próprio Foundry.
 - Menu do chat: aplicar dano, cura e mana
 - Novo personagem
 - Penalidade de armadura: reduções reduzem
+- Penalidade dos implantes
 - Poderes da Tormenta tiram Carisma
 - Poderes de uso (Comunhão Suprema, Exercitar, Campeão, Aura Restauradora)
 - Poderes dos suplementos que eram feitos à mão
@@ -90,6 +101,7 @@ As atualizações chegam pelo próprio Foundry.
 - Recarga das habilidades de NPC
 - Reduções de custo de PM não acumulam
 - Sangrando: teste de Constituição no início do turno
+- Sede de Batalha (Guerra Artoniana)
 - Situações de combate (caído, flanquear, distância, investida, cobertura)
 - Sustentadas: pagar a cada turno, uma magia por vez
 - Tamanho da arma

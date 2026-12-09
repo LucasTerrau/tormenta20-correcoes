@@ -102,9 +102,14 @@ export function conferir(requisito, contexto) {
 		if (!conhecidas.length) return null;
 		return conhecidas.some((k) => contexto.pericias?.has(k));
 	}
-	m = r.match(/^(?:habilidade de classe )?(.+)$/);
-	if (m && contexto.nomes?.has(m[1])) return true;
-	// Nome de poder ou habilidade que o personagem não tem: só "não cumpre" se o nome existir nos compêndios.
-	if (m && contexto.nomesConhecidos?.has(m[1])) return false;
+	// "habilidade Briga ou Estilo Desarmado" (Caminho da Mão Vazia): sem o "habilidade"/"poder" da frente e qualquer
+	// uma das opções vale. Antes a linha inteira virava um nome desconhecido ("talvez") e o poder aparecia para todos.
+	const semPrefixo = (t) => t.replace(/^(?:a |o )?(?:habilidades?|poder(?:es)?)(?: de classe)? /, "").trim();
+	const nome = semPrefixo(r);
+	if (contexto.nomes?.has(nome)) return true;
+	const opcoes = nome.split(/\s+ou\s+/).map(semPrefixo);
+	if (opcoes.some((o) => contexto.nomes?.has(o))) return true;
+	// Nome de poder ou habilidade que o personagem não tem: só "não cumpre" se todos os nomes existirem nos compêndios.
+	if (contexto.nomesConhecidos?.has(nome) || opcoes.every((o) => contexto.nomesConhecidos?.has(o))) return false;
 	return null;
 }

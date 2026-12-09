@@ -155,6 +155,42 @@ export default {
 				return ancestors;
 			}
 		});
+		// @implantes (Procedimento Inicial: –1 por implante em três perícias): quantos implantes a ficha tem.
+		wrap("CONFIG.Actor.documentClass.prototype.getRollData", function (wrapped, ...args) {
+			const data = wrapped(...args);
+			try {
+				if (data && typeof data === "object" && data.implantes === undefined) data.implantes = this.items?.filter?.((i) => /^implante\s*:/i.test(i.name ?? "")).length ?? 0;
+				// @patamar (Devoção Ampla: "+2 PM por patamar"): 1 iniciante, 2 veterano, 3 campeão, 4 lenda (JdA p. 35).
+				if (data && typeof data === "object" && data.patamar === undefined) {
+					const nivel = Number(this.system?.attributes?.nivel?.value) || 1;
+					data.patamar = nivel <= 4 ? 1 : nivel <= 10 ? 2 : nivel <= 16 ? 3 : 4;
+				}
+			} catch (error) {
+				warn("Falha ao contar os implantes.", error);
+			}
+			return data;
+		});
+		// Desprezar a Realidade: a rolagem do compêndio ("1d100cs<(min(20+(@Tormenta2*5),50))") não é uma fórmula que o
+		// Foundry leia. A chance vem da regra: 20%, +5% a cada dois outros poderes da Tormenta, no máximo 50%.
+		wrap("CONFIG.Item.documentClass.prototype.roll", function (wrapped, ...args) {
+			const parte = this.name === "Desprezar a Realidade" && this.actor ? this.system?.rolls?.[0]?.parts?.[0] : null;
+			if (!parte || !/cs</.test(String(parte[0] ?? ""))) return wrapped(...args);
+			const outros = this.actor.items.filter((i) => i.id !== this.id && i.type === "poder" && /^tormenta$/i.test(String(i.system?.subtipo ?? "").trim())).length;
+			const formula = `1d100cs<=${Math.min(20 + 5 * Math.floor(outros / 2), 50)}`;
+			// O sistema rola uma cópia feita dos dados gravados (_source): a troca vai nos dois, e volta depois da rolagem.
+			const fonte = this._source?.system?.rolls?.[0]?.parts?.[0];
+			const originais = [parte[0], fonte?.[0]];
+			parte[0] = formula;
+			if (fonte) fonte[0] = formula;
+			const resultado = wrapped(...args);
+			Promise.resolve(resultado)
+				.finally(() => {
+					parte[0] = originais[0];
+					if (fonte) fonte[0] = originais[1];
+				})
+				.catch(() => {});
+			return resultado;
+		});
 		// Acrobático e Sombrio usam "@item.pda" ("ignora a penalidade de armadura do item"), mas o valor
 		// vai como texto para a lista de bônus e é resolvido depois, sem o item: virava 0.
 		// Troca pelo número na hora de aplicar (e na estimativa usada pela regra de acúmulo).

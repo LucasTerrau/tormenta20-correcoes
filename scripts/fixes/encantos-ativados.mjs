@@ -48,6 +48,8 @@ async function aplicarOpcoes(item, options) {
 		efeito.duration = foundry.utils.deepClone(fonte._source.duration);
 	}
 	const marcadas = aprimoramentosAplicados(item, options).map((a) => a.effect);
+	// Opção que só muda a rolagem de outra: na Cimitarra Solar, sob a luz do sol, a bola de fogo da Flamejante vai a 12d6.
+	const trocas = marcadas.map((ef) => ef.getFlag(MODULE_ID, "trocaRolagem")).filter(Boolean);
 	for (const ef of marcadas) {
 		if (ef.getFlag(MODULE_ID, "umaVezPorRodada") && rodadaAtual()) usados.set(chaveDeUso(item.actor, ef), rodadaAtual());
 		const condicao = ef.getFlag(MODULE_ID, "condicao");
@@ -65,8 +67,14 @@ async function aplicarOpcoes(item, options) {
 		const rolagem = ef.getFlag(MODULE_ID, "rolagem");
 		if (!rolagem) continue;
 		let titulo = rolagem.titulo;
+		let formula = rolagem.formula;
+		for (const troca of trocas) {
+			if (formula !== troca.de) continue;
+			formula = troca.para;
+			if (troca.titulo) titulo += `, ${troca.titulo}`;
+		}
 		if (rolagem.resistencia) titulo += ` — ${rolagem.resistencia} CD ${cdDoPersonagem(item.actor, rolagem.atributos ?? [])} reduz à metade`;
-		const roll = await new Roll(rolagem.formula, item.getRollData?.() ?? {}, { type: "damage" }).evaluate();
+		const roll = await new Roll(formula, item.getRollData?.() ?? {}, { type: "damage" }).evaluate();
 		// "Em vez do ataque normal" (Flamejante): o ataque e o dano da arma saem do cartão.
 		if (rolagem.emVezDoAtaque || !item.system.rolled) item.system.rolled = {};
 		item.system.rolled[titulo] = roll;

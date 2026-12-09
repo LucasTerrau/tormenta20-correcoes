@@ -4,8 +4,12 @@ import { Assistente } from "./assistente.mjs";
 import { aplicarBonusDasConcessoes, erroDasConcessoes, escolhasDasConcessoes, fontesDeConcessao, renderConcessoes } from "./concessoes.mjs";
 import { magiasDisponiveis } from "./criacao.mjs";
 import { conteudo, dados, dadosDoItem } from "./fontes.mjs";
-import { anotarParceiro, aplicarOpcao, busca, cartao, termo, erroDasEscolhas, escolhasDoNivel, listaDeEscolhas, nomeEscola, periciaPorNome, poderesGerais } from "./pecas.mjs";
-import { ATRIBUTOS, escapar, normalizar, xpDoNivel } from "./regras.mjs";
+import { anotarParceiro, aplicarOpcao, aumentoRepetidoNoPatamar, busca, cartao, ehAumentoDeAtributo, termo, erroDasEscolhas, escolhasDoNivel, listaDeEscolhas, nomeEscola, periciaPorNome, poderesGerais, subtiposDaClasse } from "./pecas.mjs";
+import { ATRIBUTOS, DINHEIRO_INICIAL, escapar, normalizar, xpDoNivel } from "./regras.mjs";
+import { opcional } from "../opcionais/config.mjs";
+import { classesDoAtor, daEpoca, podeSerDevoto } from "../opcionais/devocao.mjs";
+import { aumentoProibidoPelaIdade } from "../opcionais/idades.mjs";
+import { poderesDeDistincao } from "../fixes/distincoes.mjs";
 
 /**
  * Assistente de subir de nível (JdA p. 35): PV e PM pela classe, todas as habilidades do nível alcançado
@@ -161,6 +165,16 @@ export class SubirDeNivel extends Assistente {
 		return [PASSO_CLASSE, PASSO_HABILIDADES, PASSO_MAGIAS, PASSO_DEVOCAO, PASSO_CONCESSOES, PASSO_RESUMO];
 	}
 
+	/**
+	 * Esbanjador (complicação do bucaneiro, HdA p. 285): para subir de nível, torra em festas 20% da diferença entre o
+	 * dinheiro inicial do nível novo e o do atual (T$ 200 para o 5º). @returns {number} 0 sem a complicação
+	 */
+	get custoEsbanjador() {
+		if (!opcional("complicacoes") || !this.actor.items.some((i) => normalizar(i.name) === "esbanjador")) return 0;
+		const valor = (n) => (typeof DINHEIRO_INICIAL[n] === "number" ? DINHEIRO_INICIAL[n] : 0);
+		return Math.max(0, Math.round((valor(this.nivelNovo) - valor(this.nivelNovo - 1)) * 0.2));
+	}
+
 	/* ---------------------------------------- aplicar */
 
 	async aplicar() {
@@ -169,6 +183,13 @@ export class SubirDeNivel extends Assistente {
 		// Lidos antes de atualizar a classe: depois disso o nível na classe (e a linha da tabela) já é o novo.
 		const { linha, prefixo, nivelNaClasse, nivelNovo } = this;
 		const concessoes = escolhasDasConcessoes(this, this.fontes);
+		const maxAntes = { pv: Number(actor.system.attributes?.pv?.max) || 0, pm: Number(actor.system.attributes?.pm?.max) || 0 };
+		const festa = this.custoEsbanjador;
+		if (festa) {
+			const dinheiro = Number(actor.system?.dinheiro?.tp) || 0;
+			if (dinheiro < festa) throw new Error(`Esbanjador: ${actor.name} precisa torrar T$ ${festa} em festas para subir de nível e só tem T$ ${dinheiro}.`);
+			await actor.update({ "system.dinheiro.tp": dinheiro - festa });
+		}
 		let classeItem = this.itemDaClasse;
 		if (classeItem) await classeItem.update({ "system.niveis": nivelNaClasse }, { t20cAssistente: true });
 		else {
@@ -213,15 +234,19 @@ export class SubirDeNivel extends Assistente {
 		// Feiticeiro entrando por multiclasse: a herança básica da linhagem, como na criação.
 		const linhagem = this.classe?.linhagens?.[Number(e.linhagem)];
 		if (this.caminho === "feiticeiro" && e.linhagem !== undefined && e.linhagem !== "" && linhagem?.basica?.uuid) await adicionar(linhagem.basica.uuid);
-		// Poderes podem repetir (Aumento de Atributo e afins).
-		if (e.poder) await adicionar(e.poder, true);
-		for (const uuid of Object.values(e.concedidos ?? {})) if (uuid) await adicionar(uuid, true);
+		// Poderes podem repetir (Aumento de Atributo e afins). O Aumento leva o nível em que foi escolhido (um por patamar
+		// para o mesmo atributo).
+		const anotarAumento = (dadosItem) => {
+			if (dadosItem && ehAumentoDeAtributo({ name: dadosItem.name, system: dadosItem.system })) foundry.utils.setProperty(dadosItem, `flags.${MODULE_ID}.aumentoNoNivel`, nivelNovo);
+		};
+		if (e.poder) anotarAumento(await adicionar(e.poder, true));
+		for (const uuid of Object.values(e.concedidos ?? {})) if (uuid) anotarAumento(await adicionar(uuid, true));
 		for (const uuid of lista(e.magias)) await adicionar(uuid);
 		for (const uuid of lista(e.poderConcedido)) await adicionar(uuid);
 		// Fichas antigas sem o ataque desarmado (todo personagem tem; a Briga aumenta o dado).
 		if (!actor.items.some((i) => /^ataque desarmado$/i.test(i.name))) await adicionar(this.c.porNome.get("ataque desarmado")?.uuid);
 		// Poderes que outros poderes dão (Cavaleiro Sagrado, Armadilha Divina…).
-		for (const uuid of concessoes.poderes) await adicionar(uuid);
+		for (const uuid of concessoes.poderes) anotarAumento(await adicionar(uuid));
 		for (const { pericia } of concessoes.pericias) treinar[`system.pericias.${pericia}.treinado`] = true;
 		if (itens.length) await actor.createEmbeddedDocuments("Item", itens, { t20cAssistente: true });
 		await aplicarBonusDasConcessoes(actor, concessoes.bonus, this.d?.PERICIAS);
@@ -229,6 +254,15 @@ export class SubirDeNivel extends Assistente {
 		if (e.divindade) update["system.detalhes.divindade"] = this.d.DIVINDADES[e.divindade]?.nome ?? "";
 		if (this.classe?.magias?.escolherEscolas && lista(e.escolas).length) update[`flags.${MODULE_ID}.escolasDeMagia`] = lista(e.escolas);
 		if (Object.keys(update).length) await actor.update(update);
+		// "Seus PV e PM aumentam" (JdA p. 41): o que o nível deu entra também nos atuais. Antes só o máximo subia, e o
+		// personagem chegava ao nível novo ferido e sem mana (no 5º nível, um guerreiro ficava com 22 de 55 PV).
+		const ganho = {};
+		for (const k of ["pv", "pm"]) {
+			const atual = actor.system.attributes?.[k] ?? {};
+			const mais = (Number(atual.max) || 0) - maxAntes[k];
+			if (mais > 0) ganho[`system.attributes.${k}.value`] = Math.min(Number(atual.max) || 0, (Number(atual.value) || 0) + mais);
+		}
+		if (Object.keys(ganho).length) await actor.update(ganho);
 		ui.notifications.info(`${actor.name} chegou ao ${nivelNovo}º nível.`);
 	}
 }
@@ -271,10 +305,11 @@ const PASSO_CLASSE = {
 /* -------------------------------------------- 2. habilidades e poder */
 
 function poderesDasClasses(app, nomes) {
-	const alvo = new Set(nomes.map(slug));
+	const alvo = new Set(nomes.flatMap(subtiposDaClasse).map(slug));
 	const porNome = new Map();
 	for (const p of app.c.poderes) {
-		if (p.system?.tipo !== "classe" || !alvo.has(slug(p.system?.subtipo))) continue;
+		// Aumento de Atributo está na lista de toda classe (no sistema, subtipo "Geral").
+		if (p.system?.tipo !== "classe" || (!alvo.has(slug(p.system?.subtipo)) && !ehAumentoDeAtributo(p))) continue;
 		// Mesmo poder em dois pacotes (as Músicas do bardo vêm no sistema 1.6.7 e no "Itens do livro"): fica o do sistema.
 		const atual = porNome.get(p.name);
 		if (!atual || (p.pacote?.startsWith("tormenta20.") && !atual.pacote?.startsWith("tormenta20."))) porNome.set(p.name, p);
@@ -304,14 +339,15 @@ const PASSO_HABILIDADES = {
 			.filter(([h]) => h.concedePoder?.length)
 			.map(([h, i]) => {
 				const nomes = h.concedePoder.map((k) => app.d.CLASSES[k]?.nome ?? k);
-				const itens = h.concedePoder.includes("geral") ? [...poderesDasClasses(app, nomes), ...poderesGerais(app.c, raca)] : poderesDasClasses(app, nomes);
+				const itens = h.concedePoder.includes("geral") ? [...poderesDasClasses(app, nomes), ...poderesGerais(app.c, raca), ...poderesDeDistincao(app.c, app.actor, app.nivelNovo)] : poderesDasClasses(app, nomes);
 				return `<h3 class="t20c-subtitulo">${escapar(h.nome)}: poder de ${escapar(nomes.join(" ou "))}</h3>${listaDeEscolhas(app, { campo: `concedidos.c${i}`, itens, contexto: ctx, max: 1, extra, filtros: true, raca })}`;
 			})
 			.join("");
 		let poder = "";
 		const espaco = app.espacoDePoder;
 		if (espaco) {
-			const itens = [...poderesDasClasses(app, espaco.classes), ...poderesGerais(app.c, raca)];
+			// Poderes das distinções em que o mestre admitiu o personagem entram como gerais a partir do 5º nível (HdA p. 104).
+			const itens = [...poderesDasClasses(app, espaco.classes), ...poderesGerais(app.c, raca), ...poderesDeDistincao(app.c, app.actor, app.nivelNovo)];
 			poder = `<h3 class="t20c-subtitulo">Poder deste nível <small class="t20c-mudo">(de ${escapar(espaco.classes.join(" ou "))} ou geral)</small></h3>
 				${app.estado.poder ? `<p>Escolhido: <strong>${escapar(app.nomeDe(app.estado.poder))}</strong></p>` : ""}
 				${listaDeEscolhas(app, { campo: "poder", itens, contexto: ctx, max: 1, extra, filtros: true, raca })}`;
@@ -324,7 +360,13 @@ const PASSO_HABILIDADES = {
 		const erro = erroDasEscolhas(app, app.classe, app.nivelNaClasse, app.prefixo);
 		if (erro) return erro;
 		for (const [i, h] of app.linha.entries()) if (h.concedePoder?.length && !app.estado.concedidos?.[`c${i}`]) return `Escolha o poder de ${h.nome}.`;
-		return app.espacoDePoder && !app.estado.poder ? "Escolha o poder deste nível." : null;
+		if (app.espacoDePoder && !app.estado.poder) return "Escolha o poder deste nível.";
+		for (const uuid of [app.estado.poder, ...Object.values(app.estado.concedidos ?? {})]) {
+			const item = app.c.itens.find((x) => x.uuid === uuid);
+			const motivo = aumentoRepetidoNoPatamar(app.actor, item, app.nivelNovo) ?? aumentoProibidoPelaIdade(app.actor, item);
+			if (motivo) return motivo;
+		}
+		return null;
 	}
 };
 
@@ -360,13 +402,19 @@ const PASSO_MAGIAS = {
 
 /* -------------------------------------------- 4. devoção */
 
+/** Quem sobe de nível pode ser devoto deste deus (raça e todas as classes, com a que está ganhando o nível)? */
+function devotoNoNivel(app, deus) {
+	const classes = [...classesDoAtor(app.actor, app.d?.CLASSES), app.slugDaClasse, app.classe?.variante].filter(Boolean);
+	return podeSerDevoto(deus, { raca: app.raca, classes });
+}
+
 const PASSO_DEVOCAO = {
 	id: "devocao",
 	titulo: "Devoção",
 	dica: "Você pode se tornar devoto ao subir de nível. Só pode ter uma devoção e não pode mudá-la (JdA p. 96). Opcional.",
 	visivel: (app) => !app.actor.system?.detalhes?.divindade && Boolean(app.d?.DIVINDADES) && app.classe?.devocao !== "proibida",
 	render(app) {
-		const deuses = Object.entries(app.d.DIVINDADES).sort((a, b) => a[1].nome.localeCompare(b[1].nome));
+		const deuses = Object.entries(app.d.DIVINDADES).filter((par) => daEpoca(par) && devotoNoNivel(app, par[1]).pode).sort((a, b) => a[1].nome.localeCompare(b[1].nome));
 		const cartoes = [`<button type="button" class="t20c-cartao ${!app.estado.divindade ? "selecionado" : ""}" data-campo="divindade" data-valor=""><span class="t20c-sem-img"><i class="fa-solid fa-ban"></i></span><span class="t20c-cartao-texto"><strong>Agora não</strong></span></button>`]
 			.concat(deuses.map(([k, d]) => cartao({ campo: "divindade", valor: k, nome: d.nome, sub: escapar([d.titulo, d.fonte].filter(Boolean).join(" · ")), selecionado: k === app.estado.divindade, dica: { divindade: k } })))
 			.join("");
@@ -424,6 +472,12 @@ const PASSO_RESUMO = {
 			${app.magiasNovas ? linha("Magias", lista(app.estado.magias).map((u) => escapar(app.nomeDe(u))).join(", ")) : ""}
 			${app.estado.divindade ? linha("Devoção", `${escapar(app.d.DIVINDADES[app.estado.divindade]?.nome)} (${lista(app.estado.poderConcedido).map((u) => escapar(app.nomeDe(u))).join(", ")})`) : ""}
 			${concessoes ? linha("Escolhas dos poderes", concessoes) : ""}
+			${app.custoEsbanjador ? linha("Esbanjador", `T$ ${app.custoEsbanjador} em festas e frivolidades (sai do dinheiro da ficha)`) : ""}
 		</table>`;
+	},
+	erro(app) {
+		const festa = app.custoEsbanjador;
+		const dinheiro = Number(app.actor.system?.dinheiro?.tp) || 0;
+		return festa > dinheiro ? `Esbanjador: precisa torrar T$ ${festa} para subir de nível (tem T$ ${dinheiro}).` : null;
 	}
 };

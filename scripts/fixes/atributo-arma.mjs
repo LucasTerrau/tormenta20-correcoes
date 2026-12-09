@@ -1,4 +1,5 @@
 import { warn, wrap } from "../util.mjs";
+import { opcional } from "../opcionais/config.mjs";
 
 /**
  * Regras (JdA p. 124–125, 142–143, 146):
@@ -18,7 +19,11 @@ function usaAcuidade(actor) {
 	return Boolean(tem) && Number(des?.value) > Number(forca?.value);
 }
 
-const agil = (item) => Boolean(item.system.propriedades?.agi || item.system.propriedades?.agil);
+// Mais Armas Ágeis (regra opcional, HdA p. 304): bordão, lança e azagaia empunhada corpo a corpo também são ágeis.
+const MAIS_AGEIS = /^(bord[aã]o|lan[cç]a)$/i;
+const agil = (item) =>
+	Boolean(item.system.propriedades?.agi || item.system.propriedades?.agil) ||
+	(opcional("maisArmasAgeis") && (MAIS_AGEIS.test(item.name ?? "") || (/^azagaia$/i.test(item.name ?? "") && periciaDoAtaque(item) === "luta")));
 const leve = (item) => item.system.empunhadura === "leve";
 
 function periciaDoAtaque(item) {

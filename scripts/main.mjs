@@ -1,5 +1,8 @@
 import { MODULE_ID, SYSTEM_VERSIONS_VERIFIED } from "./constants.mjs";
 import { FIXES } from "./fixes/index.mjs";
+import { registrarOpcionais } from "./opcionais/config.mjs";
+import { JanelaOpcionais } from "./opcionais/janela.mjs";
+import { iniciarOpcionais, prontoOpcionais } from "./opcionais/index.mjs";
 import { log, warn } from "./util.mjs";
 
 const active = [];
@@ -18,6 +21,7 @@ Hooks.once("init", () => {
 			requiresReload: true
 		});
 	}
+	registrarOpcionais(JanelaOpcionais);
 
 	if (!globalThis.libWrapper) {
 		warn("libWrapper não está ativo; nenhuma correção foi carregada.");
@@ -34,6 +38,11 @@ Hooks.once("init", () => {
 		}
 	}
 	log(`Correções ativas: ${active.map((f) => f.id).join(", ") || "nenhuma"}`);
+	try {
+		iniciarOpcionais();
+	} catch (error) {
+		console.error(`${MODULE_ID} | Falha ao preparar as regras opcionais`, error);
+	}
 });
 
 Hooks.once("ready", () => {
@@ -51,6 +60,11 @@ Hooks.once("ready", () => {
 		);
 	}
 
+	try {
+		prontoOpcionais();
+	} catch (error) {
+		console.error(`${MODULE_ID} | Falha no "ready" das regras opcionais`, error);
+	}
 	for (const fix of active) {
 		try {
 			fix.ready?.();

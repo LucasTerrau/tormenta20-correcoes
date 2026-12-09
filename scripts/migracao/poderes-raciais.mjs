@@ -7,6 +7,9 @@
  * - Linhagem Dracônica Básica (Feiticeiro, p. 39): Carisma nos PV iniciais e RD 5 no tipo escolhido. O
  *   efeito não era transferido para a ficha e a RD tinha "???";
  * - Linhagem Dracônica Superior: mais uma vez o Carisma nos PV iniciais e imunidade ao tipo (não tinha efeito).
+ * - Fúria (bárbaro): o bônus vira a variável @modificador do efeito (2, +1 por PM a mais), como na Inspiração. Assim a
+ *   Fúria da Savana, que soma "o bônus da Fúria" em armas de arremesso, recebe o número certo (antes somava 0);
+ * - Fúria da Savana: deslocamento +3 m (não tinha efeito).
  * As escolhas de tipo viram opções desligadas: ao receber o poder, a correção "Poderes dos suplementos que
  * eram feitos à mão" pergunta qual vale.
  */
@@ -48,6 +51,17 @@ const IMG_DRAGAO = "icons/creatures/reptiles/dragon-horned-blue.webp";
 
 /** Por id do poder no compêndio do sistema: efeitos a mesclar (pelo id) e efeitos novos. */
 const PODERES = {
+	"5WrlYKOHYLWpI9jD": {
+		nome: "Fúria",
+		efeitos: {
+			ivFBBzT74mDJAAqK: { system: { changes: [mudanca("@modificador", "add", 2), mudanca("system.modificadores.ataque.cac", "add", "@modificador"), mudanca("system.modificadores.dano.cac", "add", "@modificador")] } },
+			"4qslmsqb7i46QNkE": { system: { changes: [mudanca("@modificador", "add", 1)] } }
+		}
+	},
+	SLzX7RCThmZEtTvG: {
+		nome: "Fúria da Savana",
+		novos: [efeito("SLzX7RCThmZEt20c", "Fúria da Savana (deslocamento)", "systems/tormenta20/icons/classes/barbaro.webp", [mudanca("system.attributes.movement.walk.bonus", "add", 3)])]
+	},
 	fLezjAZcNHYRx7rV: {
 		nome: "Pequeno e Rechonchudo",
 		novos: [efeito("fLezjAZcNHYRt20c", "Pequeno e Rechonchudo (tamanho e deslocamento)", "systems/tormenta20/icons/racas/hynne.webp", [mudanca("system.tracos.tamanho", "override", "peq"), mudanca("system.attributes.movement.walk.base", "override", 6)])]

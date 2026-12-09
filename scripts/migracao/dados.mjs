@@ -12,6 +12,8 @@ import { corrigirFicha } from "./fichas.mjs";
 import { corrigirClasses } from "./classes.mjs";
 import { corrigirItensDoLivro } from "./itens-magicos.mjs";
 import { corrigirPoderesRaciais } from "./poderes-raciais.mjs";
+import { corrigirPromessas } from "./promessas.mjs";
+import { corrigirGolemDesperto } from "./golem.mjs";
 import { corrigirItensGerais } from "./itens-gerais.mjs";
 
 const ehDeUso = (ef) => Boolean(ef.system?.onuse || ef.flags?.tormenta20?.onuse);
@@ -204,14 +206,71 @@ function corrigirCondicao(ef, stats) {
 
 const USO_AUTOMATICO = new Set(["wVkiB8rJ4693G11A"]);
 
+/**
+ * Efeitos de uso com dado errado (id do efeito no compêndio do sistema → correção; devolve se mudou):
+ * - Familiar Corvo: rolar dois dados em Misticismo e Vontade estava marcado para magias, e aparecia em toda magia.
+ * - Inspiração Marcial: o "+" na frente da chave mandava o bônus para a lista errada e o dano recebia 0 em vez do bônus
+ *   da Inspiração (@modificador).
+ * - Sangue Ofídico: "resistência a veneno +5" ia para system.tracos.resistencias.veneno.bonus, campo que não existe, e não
+ *   fazia nada. Resistência a um efeito é bônus no teste contra ele: vira a opção de +5 nos testes de resistência, como a
+ *   da Natureza Venenosa (o efeito ainda não era de uso).
+ */
+const USO_CORRIGIDO = {
+	kz0qyMmEeYXOOtzn: (ef) => {
+		const ch = (ef.system?.changes ?? []).find((c) => c.key === "system.tracos.resistencias.veneno.bonus");
+		if (!ch) return false;
+		Object.assign(ch, { key: "roll", value: 5, type: "add" });
+		ef.system.onuse = true;
+		ef.transfer = true;
+		ef.disabled = true;
+		ef.system.abilityUse = { ...(ef.system.abilityUse ?? {}), types: ["skill"], names: ["Fortitude", "Reflexos", "Vontade"] };
+		ef.description ||= "Resistência a veneno: +5 no teste contra venenos.";
+		return true;
+	},
+	Lt3FHErZbxlYhNQF: (ef) => {
+		const uso = ef.system?.abilityUse;
+		if (!Array.isArray(uso?.types) || !uso.types.includes("spell")) return false;
+		uso.types = uso.types.map((t) => (t === "spell" ? "skill" : t));
+		return true;
+	},
+	"8pYTk7r2AD2AY2hL": (ef) => {
+		const ch = (ef.system?.changes ?? []).find((c) => c.key === "+system.modificadores.dano.geral");
+		if (!ch) return false;
+		ch.key = "system.modificadores.dano.geral";
+		return true;
+	}
+};
+
+/**
+ * "-1*(Implante)" (Procedimento Inicial, Cobaia dos Médicos Monstros): "Implante" não é um valor que o sistema conheça, e a
+ * ficha inteira deixava de ser montada. Vira @implantes, o número de implantes da ficha (posto nos dados de rolagem pela
+ * correção "Dados quebrados dos compêndios").
+ */
+function corrigirImplantes(ef, stats) {
+	let mudou = false;
+	for (const ch of ef?.system?.changes ?? []) {
+		if (typeof ch.value !== "string" || !/\(\s*implantes?\s*\)/i.test(ch.value)) continue;
+		ch.value = ch.value.replace(/\(\s*implantes?\s*\)/gi, "@implantes");
+		mudou = true;
+	}
+	if (mudou) contar(stats, "implantes");
+	return mudou;
+}
+
 export function corrigirEfeito(ef, stats) {
 	let condicao = corrigirCondicao(ef, stats);
+	if (corrigirImplantes(ef, stats)) condicao = true;
 	if (corrigirEncanto(ef, stats)) condicao = true;
 	// Varinha arcana: "a CD para resistir a suas magias arcanas aumenta em +1" (p. 160) vale sempre, não é
 	// opção a marcar (a correção "Esotéricos" esconde a varinha nas magias divinas).
 	if (USO_AUTOMATICO.has(ef?._id) && ef.system?.onuse && ef.system.abilityUse && !ef.system.abilityUse.automatic) {
 		ef.system.abilityUse.automatic = true;
 		contar(stats, "uso-automatico");
+		condicao = true;
+	}
+	// Cada correção da tabela confere o próprio dado antes de mexer (o Sangue Ofídico ainda não é efeito de uso).
+	if (USO_CORRIGIDO[ef?._id]?.(ef)) {
+		contar(stats, "uso-corrigido");
 		condicao = true;
 	}
 	const custo = CUSTO_DO_JDA[ef?._id];
@@ -653,6 +712,27 @@ function corrigirImunidadeComoCondicao(item, stats) {
 }
 
 /**
+ * "O alvo não fica desprevenido enquanto escala" (aprimoramento de escalar do Primor Atlético) escrito como
+ * "condicao: desprevenido": o aprimoramento deixava o alvo desprevenido. Sai a condição que o próprio texto nega.
+ */
+function corrigirCondicaoNegada(item, stats) {
+	let mudou = false;
+	for (const ef of item?.effects ?? []) {
+		const changes = ef.system?.changes ?? [];
+		const texto = ` ${palavras(ef.description).join(" ")} `;
+		const negadas = changes.filter((c) => {
+			const condicao = c.key === "condicao" && palavras(c.value).join(" ");
+			return condicao && (texto.includes(` nao fica ${condicao} `) || texto.includes(` nao ficam ${condicao} `));
+		});
+		if (!negadas.length) continue;
+		ef.system.changes = changes.filter((c) => !negadas.includes(c));
+		contar(stats, "condicao-negada");
+		mudou = true;
+	}
+	return mudou;
+}
+
+/**
  * Combinações do lutador (Heróis de Arton p. 73–74):
  * - o custo das Combinações fica só na opção do ataque; no item, clicar no poder cobrava o PM de novo;
  * - Esquiva Técnica dava +5 no próprio teste de Reflexos (o +5 do livro é para o próximo ataque);
@@ -710,8 +790,83 @@ function temChangeQuatro(ef) {
 
 const mudancaInicial = (key, type, value) => ({ key, type, value, phase: "initial", priority: null });
 
+/**
+ * Rolagens com valores que o sistema não lê:
+ * - "padrao" no atributo do dano de armas específicas (Deuses de Arton, Heróis de Arton: Katana da Determinação, Arco das
+ *   sombras, Martelo do titã…). O sistema 1.6.7 só troca "padrao" pelo atributo em armas leves ou ágeis; nas outras a
+ *   rolagem de dano falhava. Vira "@for" (corpo a corpo e arremesso) ou vazio (disparo), como nas armas do Jogo do Ano; a
+ *   correção "Armas" põe a Destreza com Acuidade ou Estilo de Disparo.
+ * - atributo do ataque escrito com arroba ("@sab", Acompanhamento Médico): o sistema procura o atributo pelo nome e
+ *   quebrava a ficha inteira de quem tinha o poder.
+ */
+function corrigirRolagens(item, stats) {
+	let mudou = false;
+	for (const r of item?.system?.rolls ?? []) {
+		const atributo = r?.parts?.[1];
+		if (!Array.isArray(atributo)) continue;
+		if (r.type === "dano" && item.type === "arma" && atributo[0] === "padrao") {
+			atributo[0] = item.system?.proposito === "disparo" ? "" : "@for";
+			contar(stats, "atributo-padrao");
+			mudou = true;
+		}
+		if (r.type === "ataque" && typeof atributo[1] === "string" && atributo[1].startsWith("@")) {
+			atributo[1] = atributo[1].slice(1);
+			contar(stats, "atributo-do-ataque");
+			mudou = true;
+		}
+	}
+	// "1d6+@luta" (uma das Mordidas das Ameaças de Arton): Luta é perícia, não entra no dano, e a variável nem existe
+	// (a parte somava 0). O dano corpo a corpo soma a Força.
+	for (const r of item?.system?.rolls ?? []) {
+		if (r?.type !== "dano") continue;
+		for (const parte of r.parts ?? []) {
+			if (!Array.isArray(parte) || typeof parte[0] !== "string" || !/@luta\b/.test(parte[0])) continue;
+			parte[0] = parte[0].replace(/@luta\b/g, "@for");
+			contar(stats, "dano-com-luta");
+			mudou = true;
+		}
+	}
+	return mudou;
+}
+
+/**
+ * Links quebrados nas descrições (sobretudo dos Suplementos de Arton): "@UUID[Compendium.world.suplementos-de-arton.Item.X]"
+ * e "@UUID[Item.X]" apontam para o mundo de quem montou o pacote, e a página do diário de Condições que o Conjurar
+ * Mortos-Vivos cita não existe mais. Se algum id do link existe num compêndio do sistema ou dos suplementos, o link passa a
+ * apontar para lá (a página que sumiu vira o diário inteiro); se não existe em lugar nenhum, fica só o nome, sem link.
+ * Só depois do "ready": antes disso os documentos do mundo ainda não existem e um link bom pareceria quebrado.
+ */
+const PACOTES_DOS_LINKS = new Set(["tormenta20", "suplementos-de-arton"]);
+function consertarLinks(item, stats) {
+	const desc = item?.system?.description;
+	const g = globalThis.game;
+	if (typeof desc?.value !== "string" || !desc.value.includes("@UUID[") || !g?.ready || !g.packs?.size) return false;
+	let mudou = false;
+	desc.value = desc.value.replace(/@UUID\[([^\]]+)\](\{[^}]*\})?/g, (todo, uuid, rotulo) => {
+		let existe = false;
+		try {
+			existe = !!foundry.utils.fromUuidSync(uuid, { strict: false });
+		} catch {}
+		if (existe) return todo;
+		const ids = uuid.split(".").filter((s) => /^[A-Za-z0-9]{16}$/.test(s)).reverse();
+		for (const id of ids) {
+			for (const p of g.packs) {
+				if (!PACOTES_DOS_LINKS.has(p.metadata?.packageName) || !p.index?.has(id)) continue;
+				mudou = true;
+				return `@UUID[Compendium.${p.collection}.${p.documentName}.${id}]${rotulo ?? ""}`;
+			}
+		}
+		mudou = true;
+		return rotulo ? rotulo.slice(1, -1) : "";
+	});
+	if (mudou) contar(stats, "links-quebrados");
+	return mudou;
+}
+
 export function corrigirItem(item, stats, classesDoAtor = null) {
 	let mudou = false;
+	if (consertarLinks(item, stats)) mudou = true;
+	if (corrigirRolagens(item, stats)) mudou = true;
 	if (corrigirRaca(item, stats)) mudou = true;
 	if (corrigirEncantosDoItem(item, stats)) mudou = true;
 	if (corrigirBaseComoTruque(item, stats)) mudou = true;
@@ -723,11 +878,15 @@ export function corrigirItem(item, stats, classesDoAtor = null) {
 	if (corrigirCombinacoes(item, stats)) mudou = true;
 	if (corrigirMusicasDoBardo(item, stats)) mudou = true;
 	if (corrigirImunidadeComoCondicao(item, stats)) mudou = true;
+	if (corrigirCondicaoNegada(item, stats)) mudou = true;
 	if (corrigirClasses(item, stats)) mudou = true;
 	if (corrigirItensDoLivro(item, stats)) mudou = true;
 	if (corrigirPoderesRaciais(item, stats)) mudou = true;
+	if (corrigirPromessas(item, stats)) mudou = true;
 	if (corrigirItensGerais(item, stats)) mudou = true;
 	if (corrigirSuplementos(item, stats)) mudou = true;
+	// Depois da tabela dos suplementos, que troca as alterações inteiras de alguns desses efeitos.
+	if (corrigirGolemDesperto(item, stats)) mudou = true;
 	if (corrigirLimiteDeNivel(item, stats, classesDoAtor)) mudou = true;
 	return mudou;
 }

@@ -14814,6 +14814,176 @@ export const DIVINDADES = {
 		"obrigacoes": "Devotos de Zakharov devem fazer pelo menos uma demonstração de coragem por aventura (ou por mês, de acordo com o mestre): qualquer ato no qual o personagem possa morrer ou sofrer uma consequência grave e/ou permanente, realizado sem nenhuma preparação que garanta sua segurança (ex.: lutar sozinho contra um ogro; escalar uma montanha sem equipamento; tomar para si um item mágico que provavelmente é amaldiçoado). O mestre tem a palavra final.",
 		"menor": true,
 		"paladinoUnico": true
+	},
+	"keenn": {
+		"nome": "Keenn",
+		"titulo": "Deus da Guerra (época da Guerra Artoniana)",
+		"fonte": "GA p. 12",
+		"era": "guerraArtoniana",
+		"energia": "negativa",
+		"armaPreferida": "Machado de batalha",
+		"simbolo": "Escudo cruzado por uma espada longa, um martelo de guerra e um machado de batalha",
+		"devotos": "Anões, minotauros, bárbaros, guerreiros, lutadores, nobres.",
+		"devotosLista": {
+			"racas": [
+				"anões",
+				"minotauros"
+			],
+			"classes": [
+				"barbaro",
+				"guerreiro",
+				"lutador",
+				"nobre"
+			]
+		},
+		"poderes": [
+			{
+				"nome": "Aura Bélica",
+				"fonte": "GA p. 12",
+				"uuid": "Compendium.tormenta20-correcoes.itens-do-livro.Item.t20cGAAuraBelica"
+			},
+			{
+				"nome": "Coragem Total",
+				"fonte": "GA p. 12",
+				"uuid": "Compendium.tormenta20.poderes.Item.Y5wVBhEisEUVjIBz"
+			},
+			{
+				"nome": "Cura Desafiadora",
+				"fonte": "GA p. 12",
+				"uuid": "Compendium.tormenta20-correcoes.itens-do-livro.Item.t20cGACuraDesafi"
+			},
+			{
+				"nome": "Desprezar Cura",
+				"fonte": "GA p. 12",
+				"uuid": "Compendium.tormenta20-correcoes.itens-do-livro.Item.t20cGADesprezarC"
+			},
+			{
+				"nome": "Fúria Divina",
+				"fonte": "GA p. 12",
+				"uuid": "Compendium.tormenta20.poderes.Item.cfHF0uul45eLC3KX"
+			},
+			{
+				"nome": "Sede de Batalha",
+				"fonte": "GA p. 12",
+				"uuid": "Compendium.tormenta20-correcoes.itens-do-livro.Item.t20cGASedeBatalh"
+			}
+		],
+		"obrigacoes": "Não pode se negar a participar de uma luta nem impedir que ela aconteça, e é proibido de fugir de qualquer batalha (derrotado, aceita a morte ou a captura, mas nunca recua). Nunca pode lançar magias de cura."
+	},
+	"ragnar": {
+		"nome": "Ragnar",
+		"titulo": "Deus da Morte dos Goblinoides (época da Guerra Artoniana)",
+		"fonte": "GA p. 12-13",
+		"era": "guerraArtoniana",
+		"energia": "negativa",
+		"armaPreferida": "Maça",
+		"simbolo": "Um círculo branco eclipsado por um círculo negro",
+		"devotos": "Bugbears, goblins, hobgoblins, ogros, orcs, bárbaros, caçadores, guerreiros, ladinos.",
+		"devotosLista": {
+			"racas": [
+				"bugbears",
+				"goblins",
+				"hobgoblins",
+				"ogros",
+				"orcs"
+			],
+			"classes": [
+				"barbaro",
+				"cacador",
+				"guerreiro",
+				"ladino"
+			]
+		},
+		"poderes": [
+			{
+				"nome": "Arma de Morte",
+				"fonte": "GA p. 13",
+				"uuid": "Compendium.tormenta20-correcoes.itens-do-livro.Item.t20cGAArmaDeMort"
+			},
+			{
+				"nome": "Carícia Sombria",
+				"fonte": "GA p. 13",
+				"uuid": "Compendium.tormenta20.poderes.Item.OfBZl1NhiMQ4oYN3"
+			},
+			{
+				"nome": "Fúria Divina",
+				"fonte": "GA p. 13",
+				"uuid": "Compendium.tormenta20.poderes.Item.cfHF0uul45eLC3KX"
+			},
+			{
+				"nome": "Olhar Amedrontador",
+				"fonte": "GA p. 13",
+				"uuid": "Compendium.tormenta20.poderes.Item.PihxJtRqlqDzFaVk"
+			},
+			{
+				"nome": "Rejeição Divina",
+				"fonte": "GA p. 13",
+				"uuid": "Compendium.tormenta20.poderes.Item.959wpT3zgDErAGpY"
+			},
+			{
+				"nome": "Toque da Ruína",
+				"fonte": "GA p. 13",
+				"uuid": "Compendium.tormenta20-correcoes.itens-do-livro.Item.t20cGAToqueRuina"
+			}
+		],
+		"obrigacoes": "Não pode agir contra a morte, principalmente a de elfos, humanos e anões, os maiores inimigos da Aliança Negra; por isso nunca pode causar dano não letal. (Os sacrifícios mensais dos devotos mais malignos não são permitidos para personagens jogadores.)"
+	},
+	"tauron": {
+		"nome": "Tauron",
+		"titulo": "Deus da Força, Líder do Panteão (época da Guerra Artoniana)",
+		"fonte": "GA p. 13",
+		"era": "guerraArtoniana",
+		"energia": "qualquer",
+		"armaPreferida": "Machado de guerra",
+		"simbolo": "Uma cabeça de touro em chamas",
+		"devotos": "Anões, elfos, medusas, minotauros, cavaleiros, guerreiros, lutadores, paladinos.",
+		"devotosLista": {
+			"racas": [
+				"anões",
+				"elfos",
+				"medusas",
+				"minotauros"
+			],
+			"classes": [
+				"cavaleiro",
+				"guerreiro",
+				"lutador",
+				"paladino"
+			]
+		},
+		"poderes": [
+			{
+				"nome": "Coragem Total",
+				"fonte": "GA p. 13",
+				"uuid": "Compendium.tormenta20.poderes.Item.Y5wVBhEisEUVjIBz"
+			},
+			{
+				"nome": "Fúria Divina",
+				"fonte": "GA p. 13",
+				"uuid": "Compendium.tormenta20.poderes.Item.cfHF0uul45eLC3KX"
+			},
+			{
+				"nome": "Legião Tapistana",
+				"fonte": "GA p. 13",
+				"uuid": "Compendium.tormenta20-correcoes.itens-do-livro.Item.t20cGALegiaoTapi"
+			},
+			{
+				"nome": "Músculos Divinos",
+				"fonte": "GA p. 13",
+				"uuid": "Compendium.tormenta20-correcoes.itens-do-livro.Item.t20cGAMusculosDi"
+			},
+			{
+				"nome": "Proteger os Fracos",
+				"fonte": "GA p. 13",
+				"uuid": "Compendium.tormenta20-correcoes.itens-do-livro.Item.t20cGAProtegerFr"
+			},
+			{
+				"nome": "Sangue de Ferro",
+				"fonte": "GA p. 13",
+				"uuid": "Compendium.tormenta20.poderes.Item.HUdNN0VdkkDWVpmQ"
+			}
+		],
+		"obrigacoes": "Mostrar coragem e honra em combate: nunca lutar contra oponente em desvantagem numérica (não pode se beneficiar de flanquear) ou incapaz de lutar; não usar armas de ataque à distância nem habilidades ofensivas com alcance maior que toque; sempre manter a palavra e nunca recusar um pedido de ajuda de uma criatura mais fraca (ND igual ou menor que a metade do ND do devoto). Em regiões mais distantes, também deve adotar e proteger uma criatura mais fraca, sem nunca aceitar ajuda dela."
 	}
 };
 

@@ -16,7 +16,8 @@ const slug = (texto) => String(texto ?? "").normalize("NFD").replace(/[̀-ͯ]/g,
 
 export function faltando(actor, classe) {
 	const nivel = Number(classe.system?.niveis) || 0;
-	const tem = new Set(actor.items.map((i) => i.name));
+	// Habilidades que o personagem não recebe (complicações Trabalhador Ocupado e Filantropo) contam como já recebidas.
+	const tem = new Set([...actor.items.map((i) => i.name), ...(actor.getFlag?.(MODULE_ID, "semHabilidades") ?? [])]);
 	// "Caminho do Arcanista: Mago" (item do sistema 1.6.7) conta como o "Caminho do Arcanista" da tabela.
 	const temComOpcao = (nome) => actor.items.some((i) => String(i.name ?? "").startsWith(`${nome}:`));
 	return (PROGRESSAO[slug(classe.name)] ?? []).filter((h) => h.nivel <= nivel && !tem.has(h.nome) && !temComOpcao(h.nome));

@@ -156,7 +156,7 @@ export function wrap(target, fn) {
 	let cadeia = cadeias.get(target);
 	if (!cadeia) {
 		cadeia = [];
-		cadeias.set(target, cadeia);
+		// Só guarda a cadeia depois que o libWrapper aceitou: se recusar, o próximo wrap do mesmo alvo tenta de novo.
 		libWrapper.register(
 			MODULE_ID,
 			target,
@@ -167,6 +167,7 @@ export function wrap(target, fn) {
 			},
 			"MIXED"
 		);
+		cadeias.set(target, cadeia);
 	}
 	cadeia.push(fn);
 }

@@ -135,7 +135,13 @@ function bonusDeLimite(actor, tipo, classe) {
 	}
 	const manual = Number(foundry.utils.getProperty(actor, `flags.${MODULE_ID}.limitePM`)) || 0;
 	somar("efeitos", manual);
+	for (const b of limiteDosEfeitos(actor)) somar(b.rotulo, b.valor);
 	return fontes;
+}
+
+/** Efeitos ativos que aumentam o limite de PM (Desafiando a Morte, HdA p. 301): flags.tormenta20-correcoes.limitePM. */
+function limiteDosEfeitos(actor) {
+	return (actor.effects ?? []).filter((e) => !e.disabled && Number(e.getFlag?.(MODULE_ID, "limitePM"))).map((e) => ({ rotulo: e.name, valor: Number(e.getFlag(MODULE_ID, "limitePM")) }));
 }
 
 /**
@@ -193,6 +199,9 @@ export function atributoDeConjuracao(actor, magia) {
 	// Magia concedida com atributo-chave no texto do poder ("atributo-chave Carisma").
 	const concedida = magia.flags?.[MODULE_ID]?.concedida;
 	if (concedida?.atributo) return concedida.atributo;
+	// Conjuração Unificada (Teurgista Hermético): o atributo-chave escolhido vale para as magias arcanas e divinas.
+	const unificado = ["arc", "div"].includes(magia.system?.tipo) && actor.itemTypes?.poder?.find((i) => i.name === "Conjuração Unificada")?.getFlag(MODULE_ID, "escolhaDeAtributo")?.atributos?.[0];
+	if (unificado) return unificado;
 	// O atributo gravado veio da ficha (o de agora, o de antes do Caminho ou o padrão "int"): recalcula.
 	const daFicha = new Set([padrao, actor._source?.system?.attributes?.conjuracao, "int"]);
 	if (gravado && !daFicha.has(gravado)) return null;
@@ -215,10 +224,12 @@ export function limiteDeHabilidade(actor, item) {
 		const classe = alvo && actor.items.find((i) => i.type === "classe" && slug(i.name) === alvo);
 		if (classe) {
 			const nivel = Number(classe.system.niveis) || 1;
-			return { classe: classe.name, nivel, limite: nivel, bonus: [] };
+			const bonus = limiteDosEfeitos(actor);
+			return { classe: classe.name, nivel, limite: nivel + bonus.reduce((s, b) => s + b.valor, 0), bonus };
 		}
 	}
-	return { classe: null, nivel: nivelPersonagem, limite: nivelPersonagem, bonus: [] };
+	const bonus = limiteDosEfeitos(actor);
+	return { classe: null, nivel: nivelPersonagem, limite: nivelPersonagem + bonus.reduce((s, b) => s + b.valor, 0), bonus };
 }
 
 const NUMEROS = { dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6 };
@@ -233,6 +244,7 @@ const NIVEIS_DOS_AUMENTOS = {
 	"duelo|duelista": [6, 11, 16], // Duelo +3 no 6º, +4 no 11º, +5 no 16º
 	"furia|machadodepedra": [6, 11, 16], // Fúria +3 no 6º, +4 no 11º, +5 no 16º
 	domarcriatura: [6, 10, 14, 18], // Treinador: 4d8 no 6º, 6d8 no 10º, 8d8 no 14º, 10d8 no 18º
+	dancadaareia: [5, 9, 13, 17], // Miragem (Guia de NPCs): o dado sobe no 5º, 9º, 13º e 17º
 	ladainhadecombate: [5, 9, 13, 17], // Santo: +2 no 5º, +3 no 9º, +4 no 13º, +5 no 17º
 	sequenciaespecial: [5, 9, 13, 17], // Inovador: +4 no 5º, +6 no 9º, +8 no 13º, +10 no 17º
 	ataqueespecial: [5, 9, 13, 17], // Guerreiro

@@ -18,6 +18,7 @@ import chanceDeFalha from "./chance-de-falha.mjs";
 import poderesAutomaticos from "./poderes-automaticos.mjs";
 import { bonusDeUso, circuloMinimo, limitePM, truqueExclusivo } from "./dialogo-magia.mjs";
 import duracaoAprimoramento from "./duracao.mjs";
+import duracaoRolada from "./duracao-rolada.mjs";
 import efeitoBase from "./efeito-base.mjs";
 import encantosAtivados from "./encantos-ativados.mjs";
 import efeitosAntigos from "./efeitos-antigos.mjs";
@@ -38,6 +39,7 @@ import combateTatico from "./combate-tatico.mjs";
 import pvPmAtributos from "./pv-pm-atributos.mjs";
 import tiposDeCriatura from "./tipos-de-criatura.mjs";
 import condicoesExtras from "./condicoes-extras.mjs";
+import condicoesMundoNovo from "./condicoes-mundo-novo.mjs";
 import esotericos from "./esotericos.mjs";
 import subirNivel from "./subir-nivel.mjs";
 import proficiencia from "./proficiencia.mjs";
@@ -61,8 +63,17 @@ import assistentes from "./assistentes.mjs";
 import imunidadeCondicoes from "./imunidade-condicoes.mjs";
 import magiasConcedidas from "./magias-concedidas.mjs";
 import escolhasDeMagia from "./escolhas-de-magia.mjs";
+import escolhasDePericia from "./escolhas-de-pericia.mjs";
+import invocacoes from "./invocacoes.mjs";
+import classesGuia from "./classes-guia.mjs";
+import penalidadeImplantes from "./implantes.mjs";
+import distincoes from "./distincoes.mjs";
 import poderesDeDano from "./poderes-de-dano.mjs";
 import poderesDeUso from "./poderes-de-uso.mjs";
+import conjurarArma from "./conjurar-arma.mjs";
+import sedeDeBatalha from "./sede-de-batalha.mjs";
+import usoPorNome from "./uso-por-nome.mjs";
+import criticoArmaNatural from "./critico-arma-natural.mjs";
 
 /**
  * Lista de correções. Cada uma vira uma opção (ligada por padrão) nas configurações do módulo.
@@ -84,8 +95,10 @@ export const FIXES = [
 	truqueExclusivo,
 	efeitoBase,
 	duracaoAprimoramento,
+	duracaoRolada,
 	aprimoramentoCustoZero,
 	criarAprimoramento,
+	condicoesMundoNovo,
 	condicaoPorNome,
 	custoPmReal,
 	macroSemEvento,
@@ -137,6 +150,15 @@ export const FIXES = [
 	imunidadeCondicoes,
 	magiasConcedidas,
 	escolhasDeMagia,
+	escolhasDePericia,
+	invocacoes,
+	classesGuia,
+	penalidadeImplantes,
+	distincoes,
 	poderesDeDano,
-	poderesDeUso
+	poderesDeUso,
+	conjurarArma,
+	sedeDeBatalha,
+	usoPorNome,
+	criticoArmaNatural
 ];

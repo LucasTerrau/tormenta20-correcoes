@@ -21,10 +21,14 @@ import { executaAqui } from "./poderes-automaticos.mjs";
  * Uma janela por ficha: o botão do cabeçalho e o do cartão no chat abriam janelas separadas, e concluir as duas
  * aplicava dois níveis. Se já existe, ela vem para a frente.
  */
-function abrirUma(Classe, prefixo, actor) {
+async function abrirUma(Classe, prefixo, actor) {
 	const id = `t20c-${prefixo}-${actor.id}`;
 	const aberta = foundry.applications.instances.get(id);
-	if (aberta) {
+	// Depois de concluir, a janela fica até 1 s no registro enquanto anima o fechamento. Reabrir ela nesse meio-tempo
+	// (dois níveis de XP, clique rápido em "Subir de nível") trazia de volta as escolhas do nível anterior: o mesmo
+	// poder entrava de novo e as magias novas não vinham. Espera ela sair e abre uma nova.
+	if (aberta?.state === foundry.applications.api.ApplicationV2.RENDER_STATES.CLOSING) await aberta.close({ animate: false });
+	else if (aberta) {
 		aberta.bringToFront?.();
 		return aberta.render({ force: true });
 	}
@@ -136,7 +140,7 @@ async function perguntarPoderesDaClasse(actor, classe) {
 		.join("");
 	const ids = await foundry.applications.api.DialogV2.wait({
 		window: { title: `${classe.name} saiu da ficha`, icon: "fa-solid fa-trash" },
-		classes: ["t20c-apagar-classe"],
+		classes: ["t20c-assistente", "t20c-dialogo", "t20c-apagar-classe"],
 		content: `<p>Apagar também as habilidades e os poderes de ${escapar(classe.name)} que ficaram em ${escapar(actor.name)}? Desmarque o que quiser manter.</p><div class="t20c-apagar-lista">${linhas}</div>`,
 		buttons: [
 			{ action: "apagar", label: "Apagar os marcados", icon: "fa-solid fa-trash", default: true, callback: (event, botao) => [...botao.form.querySelectorAll("input[type=checkbox]:checked")].map((c) => c.name) },

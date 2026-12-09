@@ -1,3 +1,4 @@
+import { MODULE_ID } from "../constants.mjs";
 import { equipado } from "../magia/regras.mjs";
 import { TABELAS } from "../migracao/tesouro-dados.mjs";
 import { warn, wrap } from "../util.mjs";
@@ -140,6 +141,8 @@ export function classificarDano(item, { forcado = false } = {}) {
 	} else if (ehItemMagicoEspecifico(item)) marcar("item mágico");
 	if (TEXTO_MAGICO.test(descricao(item)) || actor?.items?.some((i) => i.type === "poder" && i.name === item.name && TEXTO_MAGICO.test(descricao(i)))) marcar("habilidade mágica");
 	if (item.type === "arma") {
+		// Arma de Conjurar Arma: "é considerada mágica".
+		if (item.getFlag?.(MODULE_ID, "conjurada")) marcar("arma conjurada");
 		const melhorias = melhoriasDa(item);
 		if (melhorias.some(([k]) => k === "enchantment")) marcar("encanto");
 		r.venceRD = melhorias.some(([, v]) => v === "dark-wood" || /tollon/i.test(v));

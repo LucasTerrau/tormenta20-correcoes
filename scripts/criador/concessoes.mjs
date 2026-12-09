@@ -1,4 +1,4 @@
-import { expandirPericias, listaDeEscolhas, nomePericia, poderesGerais } from "./pecas.mjs";
+import { ehAumentoDeAtributo, expandirPericias, listaDeEscolhas, nomePericia, poderesGerais, subtiposDaClasse } from "./pecas.mjs";
 import { escapar, limpar, normalizar } from "./regras.mjs";
 
 /**
@@ -11,7 +11,8 @@ import { escapar, limpar, normalizar } from "./regras.mjs";
  *   { tipo: "poder", listas }          um poder das listas
  *   ou: { listas }                     a vaga pode virar um poder das listas no lugar
  * listas: "geral" (gerais comuns e da raça), "combate", "destino", "magia", "tormenta", "origem" (poder único das
- *   origens do JdA), "classe:<chave>" (poderes da classe), "armadilha" (Armadilhas do caçador),
+ *   origens do JdA), "classe:<chave>" (poderes da classe), "classe" (poderes da classe do personagem; a variante
+ *   inclui os da básica), "armadilha" (Armadilhas do caçador),
  *   "maravilha" (maravilhas mecânicas do mashin). `exceto`: subtipos de poder geral fora da escolha.
  */
 export const CONCESSOES = {
@@ -36,6 +37,8 @@ export const CONCESSOES = {
 	"linhagem rubra basica": { vagas: [{ tipo: "poder", listas: ["tormenta"] }] },
 	// Origens
 	"estandarte vivo": { vagas: [{ tipo: "poder", listas: ["combate", "tormenta"] }] },
+	// Atlas p. 477: "Escolha um dos poderes de sua classe, normalmente disponíveis a partir do 2º nível."
+	"futura lenda": { de: "Nova Malpetrim", nota: "Um poder da sua classe, desses que normalmente vêm a partir do 2º nível (Atlas p. 477).", vagas: [{ tipo: "poder", listas: ["classe"] }] },
 	cosmopolita: { nota: "Poder geral ou de uma classe em que tenha pelo menos dois níveis; pode trocá-lo uma vez por aventura, depois de um descanso.", vagas: [{ tipo: "poder", listas: ["geral"], exceto: ["tormenta"] }] },
 	// Classes e poderes concedidos
 	"cavaleiro sagrado": { nota: "Use seu nível de cavaleiro como nível de paladino.", vagas: [{ tipo: "poder", listas: ["classe:paladino"] }] },
@@ -124,9 +127,21 @@ function poderesDasListas(app, vaga, raca) {
 		if (l === "geral") add(gerais.filter((p) => !exceto.has(normalizar(p.system?.subtipo))));
 		else if (["combate", "destino", "magia", "tormenta"].includes(l)) add(gerais.filter((p) => normalizar(p.system?.subtipo) === l));
 		else if (l === "origem") add(Object.values(app.d?.ORIGENS ?? {}).filter((o) => (o.tipo ?? "basica") === "basica" && o.unico?.uuid).map((o) => app.c.itens.find((x) => x.uuid === o.unico.uuid)));
-		else if (l.startsWith("classe:")) {
-			const nome = normalizar(app.d?.CLASSES?.[l.slice(7)]?.nome ?? l.slice(7));
-			add(app.c.poderes.filter((p) => p.system?.tipo === "classe" && normalizar(p.system?.subtipo) === nome));
+		else if (l === "classe") {
+			// A classe do personagem; a variante usa também os poderes da básica. Mesmo poder em dois pacotes (as Músicas
+			// do bardo no sistema 1.6.7 e no "Itens do livro"): fica o do sistema.
+			const cls = app.classe;
+			const nomes = new Set([cls?.nome, app.d?.CLASSES?.[cls?.variante]?.nome].filter(Boolean).flatMap(subtiposDaClasse));
+			const porNome = new Map();
+			for (const p of app.c.poderes) {
+				if (p.system?.tipo !== "classe" || (!nomes.has(normalizar(p.system?.subtipo)) && !ehAumentoDeAtributo(p))) continue;
+				const atual = porNome.get(p.name);
+				if (!atual || (p.pacote?.startsWith("tormenta20.") && !atual.pacote?.startsWith("tormenta20."))) porNome.set(p.name, p);
+			}
+			add([...porNome.values()]);
+		} else if (l.startsWith("classe:")) {
+			const nomes = new Set(subtiposDaClasse(app.d?.CLASSES?.[l.slice(7)]?.nome ?? l.slice(7)));
+			add(app.c.poderes.filter((p) => (p.system?.tipo === "classe" && nomes.has(normalizar(p.system?.subtipo))) || ehAumentoDeAtributo(p)));
 		} else if (l === "armadilha") add(app.c.poderes.filter((p) => p.system?.tipo === "classe" && normalizar(p.system?.subtipo) === "cacador" && /^armadilha/i.test(p.name)));
 		else if (l === "maravilha") add(app.c.poderes.filter((p) => p.system?.tipo === "racial" && MARAVILHA.test(normalizar(limpar(p.system?.description?.value)))));
 	}
@@ -134,7 +149,7 @@ function poderesDasListas(app, vaga, raca) {
 }
 
 function rotuloDoPoder(app, listas) {
-	return `Poder ${(listas ?? []).map((l) => (l.startsWith("classe:") ? `de ${app.d?.CLASSES?.[l.slice(7)]?.nome ?? l.slice(7)}` : ROTULO_LISTA[l] ?? l)).join(" ou ")}`;
+	return `Poder ${(listas ?? []).map((l) => (l === "classe" ? `de ${app.classe?.nome ?? "sua classe"}` : l.startsWith("classe:") ? `de ${app.d?.CLASSES?.[l.slice(7)]?.nome ?? l.slice(7)}` : ROTULO_LISTA[l] ?? l)).join(" ou ")}`;
 }
 
 /** Perícias que a vaga aceita. */

@@ -9,9 +9,13 @@ import { wrap } from "../util.mjs";
  * Correção: a condição que ainda está com a duração padrão (fim da cena) recebe a duração do item, com a
  * mesma conversão que o sistema usa nos outros efeitos. Instantânea, especial e permanente não mudam
  * nada. Sustentada usa a mesma origem dos outros efeitos sustentados do cartão (um "Sustentando" só).
+ * Antes disso, a condição cujo efeito no item tem duração própria fica com ela: no Leque Cromático (magia
+ * instantânea), "atordoados por 1 rodada" e "ofuscados pela cena" são dois efeitos com durações diferentes.
  */
+// No Foundry 14 a duração calculada de um efeito sem duração vale infinito (vira null no JSON do cartão): conta como padrão.
 function duracaoPadrao(duration) {
-	return !Number(duration?.value) && [undefined, null, "sceneEnd"].includes(duration?.expiry);
+	const valor = Number(duration?.value);
+	return !(Number.isFinite(valor) && valor > 0) && [undefined, null, "sceneEnd"].includes(duration?.expiry);
 }
 
 async function valorDaDuracao(duracao) {
@@ -28,6 +32,24 @@ export default {
 		wrap("CONFIG.Item.documentClass.prototype.displayCard", async function (wrapped, config = {}, ...args) {
 			const options = config.options;
 			const units = this.system?.duracao?.units;
+			if (options?.effects?.length) {
+				const proprias = new Map();
+				for (const ef of this.effects ?? []) {
+					// A duração gravada, não a calculada: a calculada de um efeito sem duração é infinita e passava por própria
+					// (o pasmo do Comando herdava "para sempre" e perdia a rodada da magia).
+					const fonte = ef._source?.duration ?? ef.duration;
+					if (ef.transfer || ef.system?.onuse || duracaoPadrao(fonte)) continue;
+					// Mesmo nome que o sistema usa para trocar o efeito pela condição.
+					const status = String(ef.name ?? "").slugify().replace("-", "");
+					if (CONFIG.statusEffects?.[status]) proprias.set(status, fonte);
+				}
+				for (const lista of options.effects) {
+					const efeito = Array.isArray(lista) ? lista[0] : lista;
+					const status = efeito?.statuses?.length === 1 ? [...efeito.statuses][0] : null;
+					const duracao = status && duracaoPadrao(efeito.duration) && proprias.get(status);
+					if (duracao) efeito.duration = foundry.utils.deepClone(duracao);
+				}
+			}
 			if (options?.effects?.length && units && !["inst", "special", "perm"].includes(units)) {
 				const efeitos = options.effects.map((lista) => (Array.isArray(lista) ? lista[0] : lista)).filter(Boolean);
 				const condicoes = efeitos.filter((e) => e.statuses?.length && duracaoPadrao(e.duration));

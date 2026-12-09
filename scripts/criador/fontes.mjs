@@ -59,7 +59,10 @@ let tabelas;
 export async function dados() {
 	if (tabelas !== undefined) return tabelas;
 	try {
-		tabelas = await import("./dados.mjs");
+		const base = await import("./dados.mjs");
+		// Místico, Samurai e Miragem (Guia de NPCs & DBs): só com o compêndio do suplemento ativo.
+		const { CLASSES_GUIA, PACOTE_GUIA } = await import("./classes-guia.mjs");
+		tabelas = game.packs.get(PACOTE_GUIA) ? { ...base, CLASSES: { ...base.CLASSES, ...CLASSES_GUIA } } : base;
 	} catch (error) {
 		console.warn("tormenta20-correcoes | Tabelas do criador ainda não existem.", error);
 		tabelas = null;

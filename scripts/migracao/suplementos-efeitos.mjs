@@ -1,5 +1,5 @@
 // Gerado por dev/gerar-suplementos.mjs a partir de dev/varredura/*.json. Não editar à mão.
-// 615 correções (520 de confiança alta, 46 médias e mecânicas, 49 médias decididas com o usuário).
+// 622 correções (527 de confiança alta, 46 médias e mecânicas, 49 médias decididas com o usuário).
 
 /** _id do efeito → correções (item e nome do efeito para conferir; patch mesclado no efeito). */
 export const EFEITOS = {
@@ -8975,6 +8975,85 @@ export const EFEITOS = {
 				}
 			}
 		}
+	],
+	"seTgHm0NJNiDdC8U": [
+		{
+			"item": "Caminho da Mão Vazia",
+			"subtipo": "combate",
+			"nome": "Caminho da Mão Vazia",
+			"patch": {
+				"system": {
+					"abilityUse": {
+						"types": [],
+						"names": [
+							"Ataque desarmado"
+						]
+					}
+				}
+			}
+		}
+	],
+	"0NXNoaNpdBFsjLBM": [
+		{
+			"item": "Briga de Rua",
+			"subtipo": "Combate",
+			"nome": "Briga de Rua: +2d6 de dano.",
+			"patch": {
+				"system": {
+					"abilityUse": {
+						"types": [],
+						"names": [
+							"Ataque desarmado"
+						],
+						"custo": 1
+					}
+				}
+			}
+		}
+	],
+	"GRjaXBBws5UFUIVy": [
+		{
+			"item": "Nômade Sar-Allan",
+			"subtipo": "Halak-Tûr",
+			"nome": "Nômade Sar-Allan: +2 nas rolagens de dano com alfanges, arcos curtos e cimitarras.",
+			"patch": {
+				"system": {
+					"abilityUse": {
+						"types": [],
+						"names": [
+							"Alfange",
+							"Arco curto",
+							"Cimitarra"
+						]
+					}
+				}
+			}
+		}
+	],
+	"KJE6SzbFqmSkniV4": [
+		{
+			"item": "Montaria: Corcel do Deserto",
+			"subtipo": "Montaria",
+			"nome": "Montaria: Corcel do Deserto Mestre",
+			"patch": {
+				"disabled": true
+			}
+		}
+	],
+	"BQgHCMNRhqDKqSf2": [
+		{
+			"item": "Montaria: Corcel do Deserto",
+			"subtipo": "Montaria",
+			"nome": "Corcel do Deserto: +2d6 pontos de dano de impacto em uma criatura adjacente.",
+			"patch": {
+				"system": {
+					"abilityUse": {
+						"types": [],
+						"names": []
+					}
+				}
+			}
+		}
 	]
 };
 
@@ -13751,6 +13830,188 @@ export const ITENS = [
 					"tormenta20-correcoes": {
 						"suplemento": true
 					}
+				}
+			}
+		]
+	},
+	{
+		"id": "MWBAQlhDOaeYDq5i",
+		"nome": "Cimitarra Solar",
+		"tipo": "arma",
+		"patch": {},
+		"novos": [
+			{
+				"name": "Flamejante",
+				"img": "icons/commodities/treasure/token-engraved-purple-glowing.webp",
+				"description": "<p>+1d6 de dano de fogo. Uma vez por rodada, 2 PM para trocar o ataque por uma bola de fogo (encanto Flamejante, JdA).</p>",
+				"transfer": false,
+				"disabled": false,
+				"system": {
+					"changes": [
+						{
+							"key": "dano",
+							"type": "add",
+							"value": "1d6[fogo]",
+							"phase": "initial",
+							"priority": null
+						}
+					],
+					"onuse": true,
+					"abilityUse": {
+						"automatic": true,
+						"aumenta": false,
+						"custo": null,
+						"names": [],
+						"types": [
+							"self"
+						]
+					},
+					"upgrade": {
+						"type": "enchantment",
+						"itemType": [
+							"weapon"
+						]
+					}
+				},
+				"_id": "MWBAQlhDOaeYSp01",
+				"type": "base",
+				"duration": {
+					"value": null,
+					"units": "seconds",
+					"expiry": null
+				},
+				"flags": {
+					"tormenta20-correcoes": {
+						"suplemento": true
+					}
+				}
+			},
+			{
+				"name": "Sob a luz do sol: a bola de fogo da Flamejante causa 12d6",
+				"img": "icons/magic/light/beam-rays-orange.webp",
+				"description": "<p>Marque junto com a bola de fogo da Flamejante quando estiver sob a luz do sol (Deuses de Arton, Cimitarra Solar).</p>",
+				"transfer": false,
+				"disabled": true,
+				"system": {
+					"changes": [],
+					"onuse": true,
+					"abilityUse": {
+						"automatic": false,
+						"aumenta": false,
+						"custo": null,
+						"names": [],
+						"types": [
+							"self"
+						]
+					}
+				},
+				"flags": {
+					"tormenta20-correcoes": {
+						"trocaRolagem": {
+							"de": "6d6[fogo]",
+							"para": "12d6[fogo]",
+							"titulo": "sob a luz do sol (12d6)"
+						},
+						"suplemento": true
+					}
+				},
+				"_id": "MWBAQlhDOaeYSp02",
+				"type": "base",
+				"duration": {
+					"value": null,
+					"units": "seconds",
+					"expiry": null
+				}
+			}
+		]
+	},
+	{
+		"id": "1ELb5mhUip6iUPuK",
+		"nome": "Cimitarra Solar (Campeão)",
+		"tipo": "arma",
+		"patch": {},
+		"novos": [
+			{
+				"name": "Flamejante",
+				"img": "icons/commodities/treasure/token-engraved-purple-glowing.webp",
+				"description": "<p>+1d6 de dano de fogo. Uma vez por rodada, 2 PM para trocar o ataque por uma bola de fogo (encanto Flamejante, JdA).</p>",
+				"transfer": false,
+				"disabled": false,
+				"system": {
+					"changes": [
+						{
+							"key": "dano",
+							"type": "add",
+							"value": "1d6[fogo]",
+							"phase": "initial",
+							"priority": null
+						}
+					],
+					"onuse": true,
+					"abilityUse": {
+						"automatic": true,
+						"aumenta": false,
+						"custo": null,
+						"names": [],
+						"types": [
+							"self"
+						]
+					},
+					"upgrade": {
+						"type": "enchantment",
+						"itemType": [
+							"weapon"
+						]
+					}
+				},
+				"_id": "1ELb5mhUip6iSp01",
+				"type": "base",
+				"duration": {
+					"value": null,
+					"units": "seconds",
+					"expiry": null
+				},
+				"flags": {
+					"tormenta20-correcoes": {
+						"suplemento": true
+					}
+				}
+			},
+			{
+				"name": "Sob a luz do sol: a bola de fogo da Flamejante causa 12d6",
+				"img": "icons/magic/light/beam-rays-orange.webp",
+				"description": "<p>Marque junto com a bola de fogo da Flamejante quando estiver sob a luz do sol (Deuses de Arton, Cimitarra Solar).</p>",
+				"transfer": false,
+				"disabled": true,
+				"system": {
+					"changes": [],
+					"onuse": true,
+					"abilityUse": {
+						"automatic": false,
+						"aumenta": false,
+						"custo": null,
+						"names": [],
+						"types": [
+							"self"
+						]
+					}
+				},
+				"flags": {
+					"tormenta20-correcoes": {
+						"trocaRolagem": {
+							"de": "6d6[fogo]",
+							"para": "12d6[fogo]",
+							"titulo": "sob a luz do sol (12d6)"
+						},
+						"suplemento": true
+					}
+				},
+				"_id": "1ELb5mhUip6iSp02",
+				"type": "base",
+				"duration": {
+					"value": null,
+					"units": "seconds",
+					"expiry": null
 				}
 			}
 		]
