@@ -388,7 +388,8 @@ function esconderMelhoriasFixas(app, root) {
 	const aviso = document.createElement("p");
 	aviso.className = "notes t20c-melhorias-da-arma";
 	aviso.textContent = `Já somadas na arma: ${[...new Set(nomes)].join(", ")}.`;
-	grupo.prepend(aviso);
+	// Fora do grupo: o .form-group é uma linha flex, e o aviso dentro dele espremia a lista de opções até sumir.
+	grupo.before(aviso);
 	app.setPosition?.({ height: "auto" });
 }
 

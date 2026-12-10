@@ -21,9 +21,10 @@ function usaAcuidade(actor) {
 
 // Mais Armas Ágeis (regra opcional, HdA p. 304): bordão, lança e azagaia empunhada corpo a corpo também são ágeis.
 const MAIS_AGEIS = /^(bord[aã]o|lan[cç]a)$/i;
-const agil = (item) =>
-	Boolean(item.system.propriedades?.agi || item.system.propriedades?.agil) ||
-	(opcional("maisArmasAgeis") && (MAIS_AGEIS.test(item.name ?? "") || (/^azagaia$/i.test(item.name ?? "") && periciaDoAtaque(item) === "luta")));
+/** A regra opcional Mais Armas Ágeis torna esta arma ágil? (O fork do sistema pergunta pelo gancho tormenta20.dadosDaArma.) */
+export const agilPelaRegraOpcional = (item) =>
+	opcional("maisArmasAgeis") && (MAIS_AGEIS.test(item.name ?? "") || (/^azagaia$/i.test(item.name ?? "") && periciaDoAtaque(item) === "luta"));
+const agil = (item) => Boolean(item.system.propriedades?.agi || item.system.propriedades?.agil) || agilPelaRegraOpcional(item);
 const leve = (item) => item.system.empunhadura === "leve";
 
 function periciaDoAtaque(item) {

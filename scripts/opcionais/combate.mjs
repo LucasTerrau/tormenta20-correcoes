@@ -2,6 +2,7 @@ import { MODULE_ID } from "../constants.mjs";
 import { aoPedido, pedirAoMestre, travado, warn, wrap } from "../util.mjs";
 import { opcional } from "./config.mjs";
 import { HDA } from "./dados-hda.mjs";
+import { agilPelaRegraOpcional } from "../fixes/atributo-arma.mjs";
 
 /**
  * Combate Avançado (Heróis de Arton p. 296–304):
@@ -273,6 +274,10 @@ const temIdade = (actor, id) => actor?.items?.some((i) => i.getFlag?.(MODULE_ID,
 
 export default {
 	init() {
+		// Mais Armas Ágeis (p. 304) no fork do sistema, que decide o atributo da arma sozinho (rules/arma.mjs).
+		Hooks.on("tormenta20.dadosDaArma", (item, dados) => {
+			if (!dados.agil && agilPelaRegraOpcional(item)) dados.agil = true;
+		});
 		// Opções de mira no diálogo do ataque.
 		wrap("CONFIG.Item.documentClass.prototype._allApplicableOnUseEffects", function (wrapped, ...args) {
 			const lista = wrapped(...args);
