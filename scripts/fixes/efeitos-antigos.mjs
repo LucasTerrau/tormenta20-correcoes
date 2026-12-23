@@ -1,4 +1,4 @@
-import { migrarAtor, migrarEfeito, migrarItem } from "../migracao/legado.mjs";
+import { guardarCaixaMarcada, migrarAtor, migrarEfeito, migrarItem } from "../migracao/legado.mjs";
 import { log, warn, wrap } from "../util.mjs";
 
 /**
@@ -41,6 +41,8 @@ export default {
 			seguro(() => migrarEfeito(source) && contagem.efeitos++);
 			return wrapped(source, ...args);
 		});
+		// A caixa marcada à mão não é desmarcada pela conversão na próxima abertura do mundo.
+		Hooks.on("preUpdateActiveEffect", (effect, changes) => seguro(() => guardarCaixaMarcada(changes)));
 	},
 	ready() {
 		if (contagem.efeitos || contagem.copias) {

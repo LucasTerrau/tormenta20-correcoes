@@ -1,6 +1,7 @@
 import { MODULE_ID } from "../constants.mjs";
 import { corrigirAtor, corrigirEfeito, corrigirItem } from "../migracao/dados.mjs";
 import { corrigirEncantosDoItem } from "../migracao/encantos.mjs";
+import { guardarCaixaMarcada } from "../migracao/legado.mjs";
 import { assinatura, remendosDosSuplementos } from "../migracao/suplementos.mjs";
 import { remendosDasClasses } from "../migracao/classes.mjs";
 import { remendosDosItensDoLivro } from "../migracao/itens-magicos.mjs";
@@ -113,6 +114,7 @@ export default {
 			});
 		});
 		Hooks.on("preUpdateActiveEffect", (effect, changes, options) => {
+			seguro(() => guardarCaixaMarcada(changes));
 			seguro(() => gravarRemendos(effect, changes, options));
 		});
 		// Encanto aplicado num item durante a sessão (aba de melhorias): as correções que dependem do item

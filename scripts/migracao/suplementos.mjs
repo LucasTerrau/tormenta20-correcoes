@@ -4,6 +4,7 @@
  * três regras gerais que respondem pela maior parte dos erros.
  */
 import { MODULE_ID } from "../constants.mjs";
+import { caixaEscolhida } from "./legado.mjs";
 import { EFEITOS, ITENS } from "./suplementos-efeitos.mjs";
 
 /** Rótulos das perícias (o teste compara abilityUse.names com o rótulo exato). */
@@ -182,7 +183,7 @@ function aplicarRegrasGerais(item, stats) {
 			mudou = true;
 			continue;
 		}
-		if (!["arma", "equipamento"].includes(item.type) && temporario && ef.transfer && !ef.flags?.[MODULE_ID]?.companheiroDe) {
+		if (!["arma", "equipamento"].includes(item.type) && temporario && ef.transfer && !ef.flags?.[MODULE_ID]?.companheiroDe && !caixaEscolhida(ef)) {
 			ef.transfer = false;
 			contar(stats, "temporario-sem-transferir");
 			mudou = true;

@@ -1,4 +1,4 @@
-import { LEGACY_USE_TYPES } from "../constants.mjs";
+import { LEGACY_USE_TYPES, MODULE_ID } from "../constants.mjs";
 import { parseLegacyCost, splitNames } from "../util.mjs";
 
 /**
@@ -18,6 +18,20 @@ function ehTemporario(ef) {
 
 function ehMagia(item) {
 	return item?.type === "magia" || (item?.type === "consumivel" && item?.system?.tipo === "scroll");
+}
+
+/**
+ * A caixa "Aplicar efeito ao ator" deste efeito foi escolha de alguém? As regras que a desmarcam em efeito com prazo
+ * consertam dado de compêndio e rodam a cada abertura do mundo: sem isto, a caixa marcada à mão voltava no F5.
+ * Tipo de efeito de outro módulo ("auraeffects.aura") só existe porque alguém o escolheu: a caixa dele também fica.
+ */
+export const caixaEscolhida = (ef) => Boolean(ef?.flags?.[MODULE_ID]?.caixaMarcada) || String(ef?.type ?? "").includes(".");
+
+/** Quem marca a caixa deixa a marca da escolha junto. Recebe as mudanças que vão para o banco. */
+export function guardarCaixaMarcada(mudancas) {
+	if (mudancas?.transfer !== true) return;
+	mudancas.flags ??= {};
+	mudancas.flags[MODULE_ID] = { ...(mudancas.flags[MODULE_ID] ?? {}), caixaMarcada: true };
 }
 
 /** O efeito ainda está no formato antigo? */
@@ -44,7 +58,7 @@ export function migrarEfeito(ef, item) {
 	if (item) {
 		// Efeitos de armas e equipamentos não têm duração; temporários em outros itens não são transferidos.
 		if (["arma", "equipamento"].includes(item.type)) ef.duration = { ...ef.duration, value: null, expiry: null };
-		else if (temporarioAntes) ef.transfer = false;
+		else if (temporarioAntes && !caixaEscolhida(ef)) ef.transfer = false;
 	}
 
 	if (flags.onuse && !ef.system.onuse) {
