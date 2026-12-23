@@ -8,7 +8,9 @@ import { ARMA_PREFERIDA, PROFICIENCIAS_CONCEDIDAS } from "./concessoes-dados.mjs
  *   (uma nova classe não dá proficiências); o poder Proficiência dá uma à escolha;
  * - "se você atacar com uma arma com a qual não seja proficiente, sofre –5 nos testes de ataque";
  * - armadura ou escudo sem proficiência: a penalidade de armadura vale em todas as perícias baseadas em
- *   Força e Destreza (inclusive Luta e Pontaria).
+ *   Força e Destreza (inclusive Luta e Pontaria);
+ * - arma natural é parte do corpo, como o ataque desarmado (p. 143), e não pede proficiência; arma improvisada
+ *   dá –2 no ataque (p. 147) em vez do –5, e o poder Arma Improvisada do Lutador tira o –2.
  * O sistema guardava as proficiências como texto e nunca comparava.
  * Correção (só personagens): a proficiência vem da classe inicial (tabela do livro), das proficiências
  * marcadas na ficha (lista ou texto com o nome da arma), da raça (Anão: machados, martelos, marretas e
@@ -92,7 +94,8 @@ export function proficienteNaArma(actor, arma, prof = proficiencias(actor)) {
 	if (prof.espadachim && categoria === "marcial" && ehEspada(arma)) categoria = "simples";
 	// Katana e espada bastarda empunhadas com as duas mãos contam como marciais (p. 147–148).
 	if (categoria === "exotica" && /^(katana|espada bastarda)/.test(nome) && equipado(arma, true)) categoria = "marcial";
-	if (prof.lista.has(categoria)) return true;
+	// Arma natural e improvisada não pedem proficiência (a improvisada tem o –2 dela, em penalidadeNaArma).
+	if (categoria === "natural" || categoria === "improvisada" || prof.lista.has(categoria)) return true;
 	const base = nome.replace(/\s*\(.*\)$/, "");
 	// Armas dadas por poder, pelo nome ("katana", "machado de batalha"); "marcial-cac": só as marciais corpo a corpo.
 	if ([...(prof.armas ?? [])].some((a) => base === a || base.startsWith(`${a} `))) return true;
@@ -101,6 +104,15 @@ export function proficienteNaArma(actor, arma, prof = proficiencias(actor)) {
 	// Balística: marciais de ataque à distância.
 	if (categoria === "marcial" && prof.lista.has("marcial-dist") && periciaDoAtaque === "pont") return true;
 	return Boolean(nome) && prof.textos.includes(base);
+}
+
+/** –5 sem proficiência, –2 com arma improvisada (sem o poder Arma Improvisada), 0 no resto. */
+export function penalidadeNaArma(actor, arma) {
+	if (arma?.type !== "arma") return 0;
+	if (arma.system?.proficiencia === "improvisada") {
+		return actor?.items?.some((i) => i.type === "poder" && slug(i.name) === "arma improvisada") ? 0 : -2;
+	}
+	return proficienteNaArma(actor, arma) ? 0 : -5;
 }
 
 function armaduraSemProficiencia(actor, prof) {
@@ -118,12 +130,13 @@ function armaduraSemProficiencia(actor, prof) {
 export default {
 	id: "proficiencia",
 	name: "Proficiência em armas e armaduras",
-	hint: "–5 no ataque com arma sem proficiência; armadura ou escudo sem proficiência aplica a penalidade de armadura em todas as perícias de Força e Destreza. A proficiência vem da classe inicial, da raça, do poder Proficiência, dos poderes que a concedem (armas de fogo, katana, arma preferida da divindade…) e do que estiver marcado na ficha (JdA p. 142, 152).",
+	hint: "–5 no ataque com arma sem proficiência (arma natural não pede; improvisada dá –2); armadura ou escudo sem proficiência aplica a penalidade de armadura em todas as perícias de Força e Destreza. A proficiência vem da classe inicial, da raça, do poder Proficiência, dos poderes que a concedem (armas de fogo, katana, arma preferida da divindade…) e do que estiver marcado na ficha (JdA p. 142, 152).",
 	init() {
 		wrap("CONFIG.Item.documentClass.prototype.getAttackToHit", function (wrapped, ...args) {
 			const resultado = wrapped(...args);
 			try {
-				if (Array.isArray(resultado?.parts) && this.type === "arma" && !proficienteNaArma(this.actor, this)) resultado.parts.push("-5");
+				const penalidade = Array.isArray(resultado?.parts) ? penalidadeNaArma(this.actor, this) : 0;
+				if (penalidade) resultado.parts.push(String(penalidade));
 			} catch (error) {
 				warn("Falha ao conferir a proficiência na arma.", error);
 			}
